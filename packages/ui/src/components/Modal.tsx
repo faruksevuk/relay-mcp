@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 
 export function Modal({
@@ -29,7 +30,9 @@ export function Modal({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  return (
+  // createPortal: herhangi bir atadaki transform/backdrop-filter fixed
+  // konumlandirmayi hapsolmasin diye modal dogrudan body altina basilir
+  return createPortal(
     <div
       className="overlay"
       onMouseDown={(e) => {
@@ -45,7 +48,8 @@ export function Modal({
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
