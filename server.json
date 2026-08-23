@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/server-manifest/v1.json",
+  "name": "relay",
+  "display_name": "Relay — Feedback to Shipped Code",
+  "description": "Project-scoped task orchestration: raw customer feedback becomes structured AI plans, humans approve, agents implement in the target repo. Includes project memory (KB), attachments, rejection-replan loop, parallel per-project workers and schedules.",
+  "version": "0.4.0",
+  "homepage": "https://github.com/user/ai-update-mcp",
+  "authors": [{ "name": "Relay" }],
+  "categories": ["project-management", "automation", "developer-workflow"],
+  "tools": [
+    { "name": "overview", "description": "Per-project work counts (compact)" },
+    { "name": "next_action", "description": "Single prioritized work item for a worker agent" },
+    { "name": "list_projects", "description": "Projects with repo paths" },
+    { "name": "add_project", "description": "Register a project" },
+    { "name": "list_tasks", "description": "Raw feedback/tasks with project context" },
+    { "name": "add_task", "description": "Add raw feedback as a task" },
+    { "name": "update_task", "description": "Edit/archive a task" },
+    { "name": "submit_plan", "description": "Sectioned plan draft (flexible headings)" },
+    { "name": "list_plans", "description": "Plans incl. rejection reasons" },
+    { "name": "claim_task", "description": "Claim approved plan; returns repo context" },
+    { "name": "report_result", "description": "Report done/failed with changed files" },
+    { "name": "kb_get", "description": "Read project knowledge base doc" },
+    { "name": "kb_put", "description": "Write knowledge base doc" },
+    { "name": "analyze_task", "description": "Cache one-time interpretation of a task" }
+  ],
+  "transports": [
+    { "type": "stdio", "command": "node", "args": ["packages/server/dist/index.js", "mcp"] },
+    { "type": "http", "url": "/mcp" }
+  ]
+}

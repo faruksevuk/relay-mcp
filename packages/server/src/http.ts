@@ -1,0 +1,589 @@
+import fs from "node:fs";
+import path from "node:path";
+import express from "express";
+import type { NextFunction, Request, Response } from "express";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import {
+  CreateProjectInput,
+  CreateTaskInput,
+  PlanInputSchema,
+  PlanStatus,
+  TaskStatus,
+  TransitionInput,
+  UpdatePlanInput,
+} from "@relay/shared";
+import { buildMcpServer } from "./mcp.js";
+import { Store, StoreError } from "./store.js";
+import { ConfigStore } from "./config.js";
+import { parseSchedule } from "./schedule.js";
+import { getUserFromRequest } from "./auth.js";
+
+export interface ServerInfo {
+  dataDir: string;
+  serverRoot: string;
+  port: number;
+  authRequired: boolean;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  supabaseServiceKey?: string;
+}
+
+// basit IP rate-limiter (auth denemeleri icin)
+const attempts = new Map<string, { count: number; reset: number }>();
+function tooManyAttempts(ip: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const e = attempts.get(ip);
+  if (!e || now > e.reset) {
+    attempts.set(ip, { count: 1, reset: now + windowMs });
+    return false;
+  }
+  e.count++;
+  return e.count > max;
+}
+
+function securityHeaders(res: import("express").Response) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+}
+
+function parseBody(schema: z.ZodTypeAny, body: unknown) {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new StoreError(`Gecersiz istek: ${parsed.error.message}`, 400);
+  return parsed.data;
+}
+
+const asyncRoute =
+  (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    fn(req, res, next).catch(next);
+  };
+
+function idOf(req: Request): string {
+  const v = req.params.id;
+  return Array.isArray(v) ? String(v[0]) : String(v);
+}
+
+function idOf2(req: Request, name: string): string {
+  const v = (req.params as Record<string, string | string[]>)[name];
+  return Array.isArray(v) ? String(v[0]) : String(v);
+}
+
+export function createApp(
+  store: Store,
+  info: ServerInfo,
+  config?: ConfigStore
+): express.Express {
+  const app = express();
+  app.use(express.json({ limit: "15mb" }));
+
+  // guvenlik basliklari
+  app.use((_req, res, next) => {
+    securityHeaders(res);
+    next();
+  });
+
+  // AUTH_REQUIRED=true ise: /api mutasyonlari Bearer token ister
+  // ISTISNA: /api/portal herkese aciktir (musteri feedback'i)
+  app.use("/api", async (req, res, next) => {
+    if (!info.authRequired) return next();
+    if (req.path.startsWith("/api/portal")) return next();
+    const readOnly = req.method === "GET" && !req.path.startsWith("/api/hooks");
+    if (readOnly) return next();
+    const user = await getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: "Giris gerekli" });
+      return;
+    }
+    // tek sahibi modu: tum veriler bu kullaniciya ait kabul edilir
+    (req as unknown as { authUser?: typeof user }).authUser = user;
+    next();
+  });
+
+  // orkestrasyon komut dosyalari (UI Ayarlar sayfasi buradan okur)
+  app.use("/commands", express.static(path.resolve(info.serverRoot, "commands")));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get("/api/meta", (_req, res) => {
+    res.json({
+      name: "relay",
+      version: "0.4.0",
+      dataDir: info.dataDir,
+      serverRoot: info.serverRoot,
+      port: info.port,
+      httpMcpUrl: `http://localhost:${info.port}/mcp`,
+      authRequired: info.authRequired,
+      supabaseUrl: info.supabaseUrl ?? null,
+      supabaseAnonKey: info.supabaseAnonKey ?? null,
+    });
+  });
+
+  // ---- projects ----
+  app.get("/api/projects", asyncRoute(async (_req, res) => res.json(store.listProjects())));
+
+  app.post(
+    "/api/projects",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(z.object(CreateProjectInput.shape), req.body);
+      res.status(201).json(store.createProject(input));
+    })
+  );
+
+  app.patch(
+    "/api/projects/:id",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(
+        z.object({
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+          repoPath: z.string().optional(),
+        }),
+        req.body
+      );
+      res.json(store.updateProject(idOf(req), input));
+    })
+  );
+
+  app.delete(
+    "/api/projects/:id",
+    asyncRoute(async (req, res) => {
+      store.deleteProject(idOf(req));
+      res.status(204).end();
+    })
+  );
+
+  // ---- tasks ----
+  app.get(
+    "/api/tasks",
+    asyncRoute(async (req, res) => {
+      const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
+      const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
+      const status = statusRaw ? TaskStatus.parse(statusRaw) : undefined;
+      res.json(store.listTasks({ projectId, status }));
+    })
+  );
+
+  app.post(
+    "/api/tasks",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(z.object(CreateTaskInput.shape), req.body);
+      res.status(201).json(store.createTask(input));
+    })
+  );
+
+  app.patch(
+    "/api/tasks/:id",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(
+        z.object({
+          title: z.string().min(1).optional(),
+          body: z.string().optional(),
+          status: TaskStatus.optional(),
+        }),
+        req.body
+      );
+      res.json(store.updateTask(idOf(req), input));
+    })
+  );
+
+  app.delete(
+    "/api/tasks/:id",
+    asyncRoute(async (req, res) => {
+      store.deleteTask(idOf(req));
+      res.status(204).end();
+    })
+  );
+
+  // ---- ekler ----
+  app.post(
+    "/api/tasks/:id/attachments",
+    express.raw({ type: "*/*", limit: "6mb" }),
+    asyncRoute(async (req, res) => {
+      const name = Array.isArray(req.query.name) ? String(req.query.name[0]) : String(req.query.name ?? "dosya");
+      const mime = req.headers["content-type"] ?? "application/octet-stream";
+      const dataBase64 = Buffer.isBuffer(req.body) ? req.body.toString("base64") : "";
+      res.status(201).json(store.addAttachment(idOf(req), { name, mime, dataBase64 }));
+    })
+  );
+
+  app.get(
+    "/api/tasks/:id/attachments/:aid",
+    asyncRoute(async (req, res) => {
+      const { absPath, mime } = store.getAttachmentFile(idOf(req), idOf2(req, "aid"));
+      res.type(mime).sendFile(absPath);
+    })
+  );
+
+  app.delete(
+    "/api/tasks/:id/attachments/:aid",
+    asyncRoute(async (req, res) => {
+      res.json(store.removeAttachment(idOf(req), idOf2(req, "aid")));
+    })
+  );
+
+  // ---- proje bilgi tabani (KB) ----
+  app.get(
+    "/api/projects/:id/kb",
+    asyncRoute(async (req, res) => {
+      res.json(store.kbList(idOf(req)));
+    })
+  );
+
+  app.put(
+    "/api/projects/:id/kb/:key",
+    asyncRoute(async (req, res) => {
+      const key = idOf2(req, "key");
+      const content = typeof req.body?.content === "string" ? req.body.content : "";
+      res.json(store.kbWrite(idOf(req), key, content));
+    })
+  );
+
+  // ---- AI kesif manifestolari ----
+  app.get("/.well-known/mcp-server.json", (_req, res) => {
+    res.sendFile(path.resolve(info.serverRoot, "server.json"));
+  });
+
+  // ---- herkese acik feedback portali ----
+  app.get(
+    "/api/portal/:slug/meta",
+    asyncRoute(async (req, res) => {
+      const project = await store.findProjectBySlug(idOf2(req, "slug"));
+      if (!project) throw new StoreError("Portal bulunamadi", 404);
+      res.json({ name: project.name, description: project.description, portalWelcome: project.portalWelcome ?? null });
+    })
+  );
+
+  // ---- genel webhook (Zapier/Make/WhatsApp kopruleri icin) ----
+  app.post(
+    "/api/hooks/:slug",
+    asyncRoute(async (req, res) => {
+      const slug = idOf2(req, "slug");
+      const secret = process.env.HOOK_SECRET;
+      if (secret && req.headers["x-hook-secret"] !== secret) {
+        throw new StoreError("Gecersiz hook anahtari", 401);
+      }
+      const input = parseBody(
+        z.object({
+          title: z.string().min(3).max(200),
+          detail: z.string().max(4000).optional(),
+          email: z.string().email().optional(),
+        }),
+        req.body
+      );
+      const task = await store.createPortalTask(slug, {
+        title: input.title,
+        detail: [input.detail ?? "", input.email ? `iletisim: ${input.email}` : ""]
+          .filter(Boolean)
+          .join("\n"),
+      });
+      res.status(201).json({ ok: true, taskId: task.id });
+    })
+  );
+
+  const rateMap = new Map<string, { count: number; reset: number }>();
+  app.post(
+    "/api/portal/:slug",
+    asyncRoute(async (req, res) => {
+      const slug = idOf2(req, "slug");
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+      const now = Date.now();
+      const entry = rateMap.get(ip);
+      if (entry && now < entry.reset && entry.count >= 5) {
+        throw new StoreError("Cok fazla istek, birazdan tekrar dene", 429);
+      }
+      const input = parseBody(
+        z.object({
+          title: z.string().min(3).max(200),
+          detail: z.string().max(4000).optional(),
+        }),
+        req.body
+      );
+      const task = store.createPortalTask(slug, {
+        title: input.title,
+        detail: input.detail ?? "",
+      });
+      rateMap.set(ip, { count: (entry?.count ?? 0) + 1, reset: entry && now < entry.reset ? entry.reset : now + 10 * 60_000 });
+      res.status(201).json({ ok: true, taskId: task.id });
+    })
+  );
+
+  // ---- portal yonetimi (insan) ----
+  app.put(
+    "/api/projects/:id/portal",
+    asyncRoute(async (req, res) => {
+      const enabled = req.body?.enabled === true;
+      res.json(store.setPortal(idOf(req), enabled));
+    })
+  );
+
+  // ---- audit ----
+  app.get(
+    "/api/audit",
+    asyncRoute(async (req, res) => {
+      const limit = Math.min(Number(req.query.limit ?? 50) || 50, 200);
+      res.json(store.listAudit(limit));
+    })
+  );
+
+  // ---- auth (Supabase Auth) ----
+  app.get("/api/auth/config", (_req, res) => {
+    res.json({
+      authRequired: info.authRequired,
+      supabaseUrl: info.supabaseUrl ?? null,
+      supabaseAnonKey: info.supabaseAnonKey ?? null,
+    });
+  });
+
+  app.post(
+    "/api/auth/register",
+    asyncRoute(async (req, res) => {
+      if (!info.authRequired || !info.supabaseServiceKey || !info.supabaseUrl) {
+        throw new StoreError("Auth bu kurulumda yapilandirilmadi", 503);
+      }
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+      if (tooManyAttempts(`reg:${ip}`, 5, 60 * 60_000)) {
+        throw new StoreError("Cok fazla deneme", 429);
+      }
+      const input = parseBody(
+        z.object({ email: z.string().email(), password: z.string().min(8).max(72) }),
+        req.body
+      );
+      const { createClient } = await import("@supabase/supabase-js");
+      const admin = createClient(info.supabaseUrl, info.supabaseServiceKey);
+      const { error } = await admin.auth.admin.createUser({
+        email: input.email.toLowerCase(),
+        password: input.password,
+        email_confirm: true,
+      });
+      if (error) {
+        const dup = /already|duplicate|exists/i.test(error.message);
+        throw new StoreError(dup ? "Bu e-posta zaten kayitli" : `Kayit basarisiz: ${error.message}`, dup ? 409 : 400);
+      }
+      res.status(201).json({ ok: true });
+    })
+  );
+
+  app.post(
+    "/api/auth/login",
+    asyncRoute(async (req, res) => {
+      if (!info.authRequired || !info.supabaseUrl || !info.supabaseAnonKey) {
+        throw new StoreError("Auth bu kurulumda yapilandirilmadi", 503);
+      }
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+      if (tooManyAttempts(`login:${ip}`, 10, 10 * 60_000)) {
+        throw new StoreError("Cok fazla deneme, sonra tekrar dene", 429);
+      }
+      const input = parseBody(
+        z.object({ email: z.string().email(), password: z.string() }),
+        req.body
+      );
+      const { createClient } = await import("@supabase/supabase-js");
+      const client = createClient(info.supabaseUrl, info.supabaseAnonKey);
+      const { data, error } = await client.auth.signInWithPassword({
+        email: input.email,
+        password: input.password,
+      });
+      if (error || !data.session) {
+        throw new StoreError("E-posta veya sifre hatali", 401);
+      }
+      securityHeaders(res);
+      res.json({
+        session: {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+          expires_at: data.session.expires_at,
+        },
+        user: { id: data.user.id, email: data.user.email },
+      });
+    })
+  );
+
+  app.get(
+    "/api/auth/me",
+    asyncRoute(async (req, res) => {
+      const user = await getUserFromRequest(req);
+      if (!user) throw new StoreError("Oturum yok", 401);
+      res.json({ user });
+    })
+  );
+
+  // ---- zamanlama + roller + kilitler ----
+  app.get("/api/config", (_req, res) => {
+    if (!config) return res.status(503).json({ error: "config yok" });
+    res.json({ roles: config.get().roles, schedules: config.listSchedules() });
+  });
+
+  app.put(
+    "/api/config/roles",
+    asyncRoute(async (req, res) => {
+      if (!config) throw new StoreError("config yok", 503);
+      const input = parseBody(
+        z.object({
+          planner: z
+            .object({ agentId: z.string(), extraArgs: z.array(z.string()).optional() })
+            .optional(),
+          apply: z
+            .object({ agentId: z.string(), extraArgs: z.array(z.string()).optional() })
+            .optional(),
+        }),
+        req.body
+      );
+      res.json(config.setRoles(input));
+    })
+  );
+
+  app.put(
+    "/api/config/triggers",
+    asyncRoute(async (req, res) => {
+      if (!config) throw new StoreError("config yok", 503);
+      const input = parseBody(z.object({ feedbackAdded: z.boolean().optional() }), req.body);
+      res.json(config.setTriggers(input));
+    })
+  );
+
+  app.get("/api/schedules", (_req, res) => {
+    if (!config) return res.status(503).json({ error: "config yok" });
+    res.json(config.listSchedules());
+  });
+
+  app.post(
+    "/api/schedules",
+    asyncRoute(async (req, res) => {
+      if (!config) throw new StoreError("config yok", 503);
+      const raw = typeof req.body?.raw === "string" ? req.body.raw : "";
+      const parsed = parseSchedule(raw);
+      res.status(201).json(config.addSchedule(raw, parsed.days, parsed.times));
+    })
+  );
+
+  app.delete(
+    "/api/schedules/:id",
+    asyncRoute(async (req, res) => {
+      if (!config) throw new StoreError("config yok", 503);
+      if (!config.removeSchedule(idOf2(req, "id"))) {
+        throw new StoreError(`Zamanlama bulunamadi`, 404);
+      }
+      res.status(204).end();
+    })
+  );
+
+  app.post(
+    "/api/projects/:id/lock",
+    asyncRoute(async (req, res) => {
+      const minutes = typeof req.body?.minutes === "number" ? req.body.minutes : 90;
+      res.json(store.acquireLock(idOf(req), minutes));
+    })
+  );
+
+  app.delete(
+    "/api/projects/:id/lock",
+    asyncRoute(async (req, res) => {
+      res.json({ released: store.releaseLock(idOf(req), String(req.body?.token ?? "")) });
+    })
+  );
+
+  // ---- plans ----
+  app.get(
+    "/api/plans",
+    asyncRoute(async (req, res) => {
+      const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
+      const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
+      const status = statusRaw ? PlanStatus.parse(statusRaw) : undefined;
+      res.json(store.listPlans({ projectId, status }));
+    })
+  );
+
+  app.post(
+    "/api/plans",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(PlanInputSchema, req.body);
+      res.status(201).json(store.createPlan(input));
+    })
+  );
+
+  app.patch(
+    "/api/plans/:id",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(UpdatePlanInput, req.body);
+      res.json(store.updatePlan(idOf(req), input));
+    })
+  );
+
+  app.post(
+    "/api/plans/:id/transition",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(TransitionInput, req.body);
+      if (input.to === "in_progress") {
+        // in_progress yalnizca MCP claim_task ile gecerli; insan onay kapisi disina cikamaz.
+        throw new StoreError(
+          "'in_progress' gecisini yalnizca bagli ajanin claim_task araci yapabilir"
+        );
+      }
+      res.json(store.transitionPlan(idOf(req), input.to, input.reason));
+    })
+  );
+
+  app.delete(
+    "/api/plans/:id",
+    asyncRoute(async (req, res) => {
+      store.deletePlan(idOf(req));
+      res.status(204).end();
+    })
+  );
+
+  // ---- stateless MCP over HTTP ----
+  app.post(
+    "/mcp",
+    asyncRoute(async (req, res) => {
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
+      const server: McpServer = buildMcpServer(store);
+      res.on("close", () => {
+        void transport.close();
+        void server.close();
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    })
+  );
+  app.get("/mcp", (_req, res) => {
+    res.status(405).json({ error: "Stateless MCP endpoint: yalnizca POST" });
+  });
+  app.delete("/mcp", (_req, res) => {
+    res.status(405).json({ error: "Stateless MCP endpoint: yalnizca POST" });
+  });
+
+  // ---- statik UI ----
+  const uiDist = path.resolve(import.meta.dirname, "../../ui/dist");
+  if (fs.existsSync(uiDist)) {
+    app.use(express.static(uiDist));
+    app.use((req, res, next) => {
+      if (
+        req.method === "GET" &&
+        !req.path.startsWith("/api") &&
+        !req.path.startsWith("/mcp")
+      ) {
+        res.sendFile(path.join(uiDist, "index.html"));
+        return;
+      }
+      next();
+    });
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof StoreError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: "Sunucu hatasi" });
+  });
+
+  return app;
+}

@@ -1,0 +1,36 @@
+description = "Relay orkestrasyon turu: tum projelerdeki isi planla, uygula ve bildir"
+prompt = """
+# /relay — Relay orkestrasyon turu
+
+Amac: tum projelerdeki isi bastan sona tuketmek (planla · uygula · bildir). Beyin sunucudadir; sen yalnizca arac talimatlarini uygularsin.
+
+## 1) Kesif
+
+MCP araci `overview`'i cagir (argumansiz). Tum sayilar 0 ise "Yapilacak is yok" deyip dur.
+
+## 2) Proje basina worker
+
+Isi olan HER proje icin ayri bir worker oturumu baslat (context izolasyonu). Worker'lari sirayla calistir; ayni projeyi iki worker birden islemesin.
+
+Worker baslatma — calisma dizini kesinlikle `repoPath` olmali: agy -p "<WORKER_PROMPT>"
+
+WORKER_PROMPT sablonu — {{PROJE}}, {{PROJE_ID}}, {{REPO_PATH}} alanlarini overview ciktisindaki karsiliklariyla doldur:
+
+---
+Sen Relay WORKER'isin. YALNIZCA "{{PROJE}}" projesiyle ilgilen (repo: {{REPO_PATH}}, projectId: {{PROJE_ID}}).
+
+Dongu: MCP araci `next_action`'i { "projectId": "{{PROJE_ID}}" } argumaniyla cagir; donen action'a gore hareket et; her adimdan sonra tekrar cagir; action=done olana kadar devam et.
+
+- action=plan: task'i oku ve `submit_plan` ile bolumlu taslak uret. Bolum basliklarini kendin belirle (orn. Gelen Feedback / Anlamlandirma / Cozum Yaklasimi / Etkilenecek Alanlar / Riskler); bolum govdelerini Turkce yaz.
+- action=replan: rejectedPlan.rejectionReason'u dikkatle oku; bu sebebi gideren YENI taslagi `submit_plan` ile gonder ve `supersedesPlanId=rejectedPlan.id` ekle.
+- action=apply: `claim_task(planId)` cagir → plani `project.repoPath` deposunda GERCEKTEN uygula → derleme/testleri kos → `report_result(outcome=done|failed, summary, changedFiles, testsRun)`.
+- action=continue_work: daha once claim edilmis yarim plani kaldigin yerden surdur; bitiremezsen `report_result(outcome=failed)` ile gerekcelendir.
+- action=done: oturumu kisa bir ozetle bitir.
+
+Kurallar: Baska projeye dokunma. Insan onaji olmadan uygulamaya asla gecme (`claim_task` zaten engeller).
+---
+
+## 3) Ozet
+
+Tum worker'lar bitince `overview`'i tekrar cagir; proje bazinda kisa bir tablo raporla.
+"""

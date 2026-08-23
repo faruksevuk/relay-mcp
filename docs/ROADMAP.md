@@ -1,0 +1,94 @@
+## v0.9 — Supabase calisma zamani hazir + UI duzeltmeleri (2026-08-23)
+
+- ✅ **PgStore**: STORE=db + DATABASE_URL ile Postgres modu (ayni public API, JSON varsayilan kalir)
+- ✅ Migration 0002 (locks/analysis kolonlari), migration 0001 semasi SQL Editor icin hazir
+- ✅ Detay karti uc katma (sabit head + scroll body) ve backdrop scroll kilidi
+- ✅ Nav i18n anahtarlari + login sonrasi ?next donusu; navbar profil cipi+cikis
+
+## v0.7 — Komut ailesi + token ekonomisi (2026-08-23 tamamlandı)
+
+- ✅ **Komut ailesi**: /relay · /relay-status · /relay-schedule · /relay-model (md/toml/prompts kopyalarıyla); Ayarlar + Landing'de tanıtım
+- ✅ **Rol/model komutu**: get_relay_config + set_role MCP araçları; config.json roles; scheduler iki dalgada rolleri kullanır; varsayılan = /relay'i yazdığın CLI/model
+- ✅ **Token ekonomisi**: MCP çıktıları kompakt JSON; list_tasks body önizlemesi (400kr); analyze_task 8K / kb_put 100K cap
+- ✅ **UI**: detay çekmecesi → merkezî geniş kart; proje KB dropdown → 'Hafıza' modal; tıklanabilir proje kartı
+
+## v0.6 — Zamanlayıcı, kilitler, roller (2026-08-23 tamamlandı)
+
+- ✅ **/relay-schedule**: serbest metin zamanlaması (`every day at 10am`, `pzt-cuma 09:00-17:00`, `weekends 11am`); Ayarlar'dan yönetim
+- ✅ **Sunucu içi zamanlayıcı**: tetiklenince işi olan projeler için PARALEL worker spawn — proje başına 1 agent (task başına agent yasak)
+- ✅ **İki dalga**: planner rolü önce (plan/kb/replan), bitince apply rolü; roller config.json'dan opsiyonel ayrılır (farklı ajan/model)
+- ✅ **TTL'li proje kilidi**: kilitli projeler next_action'dan atlanır → çift /relay güvenli
+- ✅ **Frontend düzeltmeleri**: koyu temada monokrom beyaz + büyütülmüş logolar, tıklanabilir proje kartı, light kontrast iyileştirmeleri
+
+# ROADMAP — Durum ve Eksikler
+
+> Kural: Her anlamlı iş bitiminde bu dosya güncellenir. ✅ tamam, 🚧 kısmi, ⬜ yapılmadı.
+> "Neden" soruları için `docs/DECISIONS.md`'e bak.
+
+## v0.5 — Hafıza, ekler, logolar (2026-08-23 tamamlandı)
+
+- ✅ **Proje Bilgi Tabanı**: repoda `.relay/kb/*.md` (overview/stack/structure/screens/flows/conventions/glossary); `kb_get/kb_put` araçları; `kb_onboard` aksiyonu; `structure.md` hız referans katmanı; UI'da KB editörü
+- ✅ **Doğrulama Sözleşmesi**: retrieve → verify → act; "KB'de yok ≠ kodda yok"; zorunlu Doğrulama bölümü; kendini iyileştiren RAG döngüsü (bulgunu kb_put ile geri yaz)
+- ✅ **Görev ekleri**: disk tabanlı (`attachments/<taskId>/`), REST yükle/sun/sil, UI çoklu dosya + thumbnail + Drawer galerisi, ajan paketlerinde mutlak yol (Read ile görüntü açma), `analyze_task` yorum önbelleği
+- ✅ **Gerçek marka logoları**: simpleicons SVG'leri gömülü (offline), registry `logoFile`, Ayarlar grid + Landing şeridi
+- ✅ **/relay paralel orkestrasyon**: proje başına 1 worker, hepsi paralel (task başına agent yasak)
+
+## v0.4 — Relay markalaşması + Frontend v3 (2026-08-23 tamamlandı)
+
+- ✅ **Relay rebrand**: paketler `@relay/*`, sunucu adı `relay`, env `RELAY_*`, komut `/relay` (eski `/myupdates` alias), UI markası; klasör/veri yolu korundu
+- ✅ **Ajan Kayıt Defteri** (`agentRegistry.ts`): 7 araç (Claude Code, Cursor, OpenCode, Codex, Antigravity, Windsurf, Copilot CLI); Ayarlar registry'den dinamik render
+- ✅ **Cursor + Antigravity /relay dosyaları** (`.cursor/commands/*.md`, Gemini-soyu `.toml`)
+- ✅ **Frontend v3**: boş-hash 404 fix, light/dark tema sistemi (toggle + localStorage + flash yok), DetailDrawer (görev + tüm plan zinciri + sonuç tek ekranda), Ayarlar logo-grid accordion tasarımı
+- ✅ **Perf**: polling'de veri değişmediyse re-render atlanıyor
+
+## v0.3 — Orkestrasyon katmanı (2026-08-23 tamamlandı)
+
+- ✅ **`overview` aracı**: proje başına kompakt sayaçlar (context ekonomisi)
+- ✅ **`next_action` aracı**: önceliklendirilmiş tek iş paketi (`continue_work → apply → replan → plan → done`); `projectId` filtresiyle per-proje worker desteği
+- ✅ **/myupdates komutu**: tek komutta tam döngü; `commands/myupdates.md` kaynak + Claude Code / OpenCode / Codex kurulum kopyaları; Ayarlar sayfasında kopyala-butonlu rehber
+- ✅ Orchestrator→worker modeli: proje başına headless worker (cwd=repoPath), sıralı çalışma
+- ✅ Zincir kuralı: superseded planlar açık iş sayılmaz; uçtaki failed/rejected yeniden iş çıkar
+- ✅ Canlı tur: gerçek feedback → MCP ile plan → insan onayı → claim → implement → report_result döngüsü ürünün kendisinde koştu (delete-onay diyaloğu + kart genişleme bu yolla geliştirildi)
+
+## v0.2 — Platform dönüşümü (2026-08-23 tamamlandı)
+
+- ✅ **Projeler**: ad/açıklama/lokal repo yolu; kart görünümü + istatistikler; cascade silme
+- ✅ **Görevler (feedback-first)**: proje altına ham feedback; `source` alanı ileride whatsapp/widget için hazır
+- ✅ **Esnek bölümlü planlar** (`sections[]`): AI başlıkları kendisi belirliyor; UI bölüm bölüm düzenleme
+- ✅ **Red döngüsü**: sebep zorunlu → `rejectionReason` kaydı → ajan okur → `supersedesPlanId` ile yeni taslak; eski sürüm arşivde
+- ✅ **Onay kapısı v2**: REST üzerinden `in_progress` engellendi (yalnızca `claim_task`)
+- ✅ **MCP 8 araç**: list_projects/add_project/list_tasks/add_task/submit_plan/list_plans/claim_task/report_result; `list_tasks` yanıtına proje+repoPath gömülü
+- ✅ **UI platform kabuğu**: Landing / Projeler / Pano (proje filtresi) / Ayarlar; hash router; navbar + sunucu sağlık göstergesi
+- ✅ **Ayarlar sayfası**: gerçek serverRoot/dataDir ile 5 ajana kopyala-hazır MCP config üretimi (`/api/meta`)
+- ✅ **v0.1 → v0.2 otomatik migrasyon** (notlar → Genel Proje görevleri; sabit alanlar → bölümler)
+- ✅ Smoke test büyütüldü: red-sebep + revizyon zinciri + REST in_progress koruması dahil tam yaşam döngüsü
+
+## v0.1 — MVP (2026-08-22)
+
+- ✅ Monorepo, JSON depo (atomik + mtime çok süreç tazeliği), stdio+HTTP MCP, REST API,
+  üç sütunlu pano, uçtan uya smoke test, dokümantasyon altyapısı
+
+## Sıradaki adımlar (öncelik sırasıyla)
+
+1. 🚧 **Gerçek ajanla canlı tur** — ürünün kendisi üzerinde koştu (2 görev uçtan uca tamamlandı); sıra farklı ajanların (Cursor/Codex/Antigravity) bağlanıp `/myupdates` ile sürülmesinde.
+2. ⬜ **Feedback kanalları** — widget/embed (butonla hata bildirimi) ve WhatsApp webhook girişi; hepsi `add_task(source=...)` üzerine biner.
+3. ⬜ **Schedule (ajan tarafı)** — periyodik çalışan oturum: her saat `/myupdates` mantığını koşturur.
+4. ⬜ **GitHub entegrasyonu** — repo URL alanı, clone/sync, PR linki report_result'a ekleme.
+5. ⬜ **HTTP ucuna auth** — paylaşılan token; localhost dışına kapatma.
+6. ⬜ **Üyelik/kullanıcı sistemi** — çok kullanıcıya açılışta auth + proje sahipliği.
+7. ⬜ **Test katmanı** — smoke'i Vitest'e taşıma + store birim testleri.
+8. ⬜ **SQLite seçeneği** — Store arayüzü korunarak takas (eşzamanlılık artarsa).
+9. ⬜ **Bildirimler** — plan hazır/tamamlandı durumunda web push veya e-posta.
+
+## Bilinen sınırlamalar (bilinçli kabul edilmiş)
+
+- **Lost-update penceresi:** İki sürecin milisaniye aralığında üst üste yazması (D-005). MVP ölçeğinde ihmal edilebilir.
+- **Auth yok:** REST ve HTTP MCP açık; makineyi dinler. Ağ paylaşımı öncesi madde 5 zorunlu.
+- **Plan içerik düzenlemesi yalnızca draft/rejected'da:** Onaydan sonra değişiklik için geri çekme gerekir (onayın anlamı korunuyor).
+- **UI polling (4 sn):** WebSocket/SSE yok; lokal tek kullanıcıda yeterli.
+- **repoPath doğrulaması yok:** Sunucu yolun var olduğunu kontrol etmez; ajan claim'de yol yoksa kullanıcıya sorar.
+
+## Sürüm notları
+
+- 0.2.0 (2026-08-23): Platform dönüşümü — projeler, feedback-first görevler, bölümlü planlar, red-revizyon döngüsü, landing/settings sayfaları.
+- 0.1.0 (2026-08-22): İlk çalışan MVP.

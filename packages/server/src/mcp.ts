@@ -1,0 +1,440 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { PlanStatus, TaskStatus, AGENT_REGISTRY } from "@relay/shared";
+import type { ConfigStore } from "./config.js";
+import { Store, StoreError } from "./store.js";
+
+let configStore: ConfigStore | null = null;
+
+export function attachConfig(cs: ConfigStore) {
+  configStore = cs;
+}
+
+function json(data: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(data) }] };
+}
+
+function errText(message: string) {
+  return { content: [{ type: "text" as const, text: message }], isError: true as const };
+}
+
+export function buildMcpServer(store: Store): McpServer {
+  const server = new McpServer({ name: "relay", version: "0.4.0" });
+
+  server.registerTool(
+    "list_projects",
+    {
+      title: "List projects",
+      description:
+        "List all registered projects with their local repository paths. Call this first when you need to know which project a task belongs to or where its repo lives.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        return json({ count: store.listProjects().length, projects: store.listProjects() });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "add_project",
+    {
+      title: "Add a project",
+      description:
+        "Register a new project with its local repository path. Use when the user mentions a project that is not registered yet.",
+      inputSchema: {
+        name: z.string().min(1).describe("Project name, e.g. 'A Projesi'"),
+        description: z.string().optional(),
+        repoPath: z.string().describe("Absolute path of the local repository"),
+      },
+    },
+    async ({ name, description, repoPath }) => {
+      try {
+        return json(store.createProject({ name, description, repoPath }));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "list_tasks",
+    {
+      title: "List tasks awaiting plans",
+      description:
+        "List raw tasks/feedback (status=new by default). Each task belongs to a project and comes with embedded project info including the local repoPath so you know where the work will land. " +
+        "Workflow step 1 when asked to plan work.",
+      inputSchema: {
+        projectId: z.string().optional().describe("Filter by project"),
+        status: TaskStatus.optional().describe("Filter: new | planned | done | archived"),
+      },
+    },
+    async ({ projectId, status }) => {
+      try {
+        const tasks = store.listTasks({ projectId, status: status ?? "new" });
+        const withProject = tasks.map((t) => ({
+          ...t,
+          body:
+            t.body.length > 400 ? { preview: t.body.slice(0, 400), truncated: true } : t.body,
+          project: store.getProject(t.projectId),
+        }));
+        return json({ count: withProject.length, tasks: withProject });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "add_task",
+    {
+      title: "Add a task",
+      description:
+        "Add a raw task/feedback for a project. Use when the user states a request, idea or customer feedback worth tracking. Keep the original wording in body; it will be structured later during planning.",
+      inputSchema: {
+        projectId: z.string().min(1),
+        title: z.string().min(1).describe("Short summary"),
+        body: z.string().optional().describe("Full raw feedback/context, links, quotes"),
+        source: z.string().optional().describe("manual | widget | whatsapp | ... (default manual)"),
+      },
+    },
+    async ({ projectId, title, body, source }) => {
+      try {
+        return json(store.createTask({ projectId, title, body, source }));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "submit_plan",
+    {
+      title: "Submit a plan for a task",
+      description:
+        "Submit a structured plan derived from a raw task. Workflow step 2 after list_tasks/next_action. " +
+        "VERIFY FIRST (contract): Read every file you list in affectedFiles BEFORE calling this tool; confirm symbols exist in code; " +
+        "if the knowledge base (.relay/kb) was missing/wrong, fix it via kb_put; include a mandatory 'Doğrulama' section listing files you actually read. " +
+        "ATTACHMENTS: image attachments come with absPath - Read them locally and describe findings in sections; never invent paths. " +
+        "sections is FLEXIBLE: decide yourself which headings make sense, e.g. 'Gelen Feedback', 'Anlamlandırma', 'Çözüm Yaklaşımı', 'Etkilenecek Alanlar', 'Riskler', 'Doğrulama'. Write section bodies in Turkish. " +
+        "DUPLICATES: if the task clearly duplicates related tasks from context, merge them into ONE plan and pass their ids via mergedTaskIds (they get archived). " +
+        "If the task reports something already solved recently with no regression evidence, do NOT submit a plan; instead call update_task(status=archived) and prepend the justification to its body. " +
+        "The plan is stored as draft and waits for HUMAN review in the web UI. Do NOT implement anything until approved and claimed via claim_task. " +
+        "If you are re-planning after a rejection, read rejectionReason first and pass supersedesPlanId with the rejected plan id.",
+      inputSchema: {
+        taskId: z.string().min(1),
+        title: z.string().min(1).describe("Plan title"),
+        summary: z.string().describe("One-paragraph essence of the plan"),
+        sections: z
+          .array(z.object({ title: z.string(), body: z.string() }))
+          .min(1)
+          .describe("Flexible sections; you choose meaningful headings"),
+        affectedFiles: z.array(z.string()).optional().describe("Expected file paths to touch"),
+        supersedesPlanId: z
+          .string()
+          .optional()
+          .describe("When re-planning after rejection/failure: id of the rejected plan this replaces"),
+        mergedTaskIds: z
+          .array(z.string())
+          .optional()
+          .describe("Duplicate task ids merged into this plan (archived automatically)"),
+      },
+    },
+    async ({ taskId, title, summary, sections, affectedFiles, supersedesPlanId, mergedTaskIds }) => {
+      try {
+        const plan = store.createPlan({
+          taskId,
+          title,
+          summary,
+          sections,
+          affectedFiles,
+          supersedesPlanId,
+          mergedTaskIds,
+        });
+        return json({
+          plan,
+          message:
+            "Plan created as draft. Wait for human approval in the web UI before claiming via claim_task.",
+        });
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "update_task",
+    {
+      title: "Update a raw task",
+      description:
+        "Update or close out a raw task without a plan. Typical use: mark a duplicate/stale feedback as archived — set status=archived AND prepend a short justification to body (e.g. '[kopya: <ana gorev>] ...' or '[eski surum: ...]').",
+      inputSchema: {
+        taskId: z.string().min(1),
+        title: z.string().min(1).optional(),
+        body: z.string().optional(),
+        status: TaskStatus.optional().describe("new | planned | done | archived"),
+        removeAttachmentId: z.string().optional().describe("Remove this attachment by id"),
+      },
+    },
+    async ({ taskId, title, body, status, removeAttachmentId }) => {
+      try {
+        if (removeAttachmentId) return json(store.removeAttachment(taskId, removeAttachmentId));
+        return json(store.updateTask(taskId, { title, body, status }));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "list_plans",
+    {
+      title: "List plans",
+      description:
+        "List plans, optionally filtered by project/status. Rejected plans include rejectionReason - read it to understand what the human wants changed before re-submitting with submit_plan + supersedesPlanId.",
+      inputSchema: {
+        projectId: z.string().optional(),
+        status: PlanStatus.optional().describe(
+          "draft | approved | rejected | in_progress | done | failed"
+        ),
+      },
+    },
+    async ({ projectId, status }) => {
+      try {
+        const plans = store.listPlans({ projectId, status });
+        return json({ count: plans.length, plans });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "claim_task",
+    {
+      title: "Claim an approved task",
+      description:
+        "Claim an APPROVED plan to start implementation. Transitions approved->in_progress and returns the full plan, the originating task AND the project (with local repoPath). " +
+        "Do your code changes inside project.repoPath. Only call AFTER the human approved the plan in the web UI.",
+      inputSchema: {
+        planId: z.string().min(1),
+      },
+    },
+    async ({ planId }) => {
+      try {
+        const result = store.claimTask(planId);
+        return json({
+          ...result,
+          guidance: `Implement the plan inside the repository at: ${result.project.repoPath || "(repo yolu tanimli degil - kullaniciya sor)"}. When finished call report_result.`,
+        });
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "report_result",
+    {
+      title: "Report task outcome",
+      description:
+        "Report the outcome of a claimed task. Transitions in_progress->done|failed, stores summary/changed files/test results, and marks the task done when outcome=done.",
+      inputSchema: {
+        planId: z.string().min(1),
+        outcome: z.enum(["done", "failed"]),
+        summary: z.string().describe("What was implemented / why it failed"),
+        changedFiles: z.array(z.string()).default([]),
+        testsRun: z.array(z.string()).default([]).describe("Test/build commands run and results"),
+      },
+    },
+    async ({ planId, outcome, summary, changedFiles, testsRun }) => {
+      try {
+        return json(store.reportResult(planId, { outcome, summary, changedFiles, testsRun }));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "overview",
+    {
+      title: "Compact work overview",
+      description:
+        "Context-economical overview: per-project COUNTS only (new tasks, draft/rejected/approved plans...). Use this first to see the whole board state without loading content. Follow up with next_action to get actual work items one at a time.",
+      inputSchema: {
+        projectId: z.string().optional(),
+      },
+    },
+    async ({ projectId }) => {
+      try {
+        const rows = store.overview(projectId);
+        return json({ projects: rows });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "next_action",
+    {
+      title: "Get the single next work item",
+      description:
+        "Returns ONE prioritized action for a Relay worker agent. Loop: call this, do what instruction says, call again until action=done. Actions: continue_work (finish a claimed plan), apply (claim_task then implement inside project.repoPath then report_result), replan (read rejectionReason, submit_plan with supersedesPlanId), plan (submit_plan for a raw task), done.",
+      inputSchema: {
+        projectId: z.string().optional().describe("Scope to a single project (recommended for per-project workers)"),
+      },
+    },
+    async ({ projectId }) => {
+      try {
+        return json(store.nextAction(projectId));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "kb_get",
+    {
+      title: "Read project knowledge base",
+      description:
+        "Read the project knowledge base (.relay/kb/*.md in the repo): overview | stack | structure (folder map) | screens | flows | conventions | glossary. " +
+        "KB is an INDEX/CACHE for speed - code is ground truth ('KB'de yok' != 'kodda yok'). Always verify against code before finalizing decisions.",
+      inputSchema: {
+        projectId: z.string().min(1),
+        key: z.string().optional().describe("Specific doc key; omit to list what exists"),
+      },
+    },
+    async ({ projectId, key }) => {
+      try {
+        if (key) return json({ key, content: store.kbRead(projectId, key) });
+        return json(store.kbList(projectId));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "kb_put",
+    {
+      title: "Write project knowledge base doc",
+      description:
+        "Create/update a knowledge base doc (markdown). Self-healing RAG: when you discover the KB is missing or wrong during your work, FIX IT HERE so future agents start warm. Keep docs factual, concise, Turkish.",
+      inputSchema: {
+        projectId: z.string().min(1),
+        key: z
+          .string()
+          .describe("overview | stack | structure | screens | flows | conventions | glossary"),
+        content: z.string().min(1).max(100000),
+      },
+    },
+    async ({ projectId, key, content }) => {
+      try {
+        return json(store.kbWrite(projectId, key, content));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "analyze_task",
+    {
+      title: "Cache your interpretation of a task",
+      description:
+        "Store a one-time analysis of a task (including what its image attachments show). Later stages reuse this instead of re-reading screenshots/files - interpretation happens ONCE.",
+      inputSchema: {
+        taskId: z.string().min(1),
+        analysis: z.string().min(1).max(8000).describe("Concise Turkish summary of the problem + what attachments show"),
+      },
+    },
+    async ({ taskId, analysis }) => {
+      try {
+        return json(store.setAnalysis(taskId, analysis));
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_relay_config",
+    {
+      title: "Read relay configuration",
+      description:
+        "Read /relay configuration: role assignments (planner/apply agent + extra args like model flags) and registered agents. Used by the /relay-model command to view or change which model/agent plans vs applies.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const cfg = configStore?.get();
+        return json({
+          roles: cfg?.roles ?? {},
+          agents: AGENT_REGISTRY.filter((a) => a.headless).map((a) => ({
+            id: a.id,
+            name: a.name,
+            headlessCmd: a.headlessCmd,
+          })),
+          note: 'set_role ile ata: {role:"planner"|"apply", agentId, extraArgs?} — extraArgs örn. ["--model","opus"]. Temizlemek için clear:true.',
+        });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "set_role",
+    {
+      title: "Assign planner/apply role to an agent",
+      description:
+        "Assign an agent (and optional extra args such as model flags) to the planner or apply wave of /relay. Clear with {role, clear:true}. Empty assignment = single-agent mode (current CLI does everything).",
+      inputSchema: {
+        role: z.enum(["planner", "apply"]),
+        agentId: z.string().optional().describe("Registry agent id, e.g. claude-code | codex"),
+        extraArgs: z
+          .array(z.string())
+          .optional()
+          .describe("Extra CLI args before prompt, e.g. ['--model','opus']"),
+        clear: z.boolean().optional(),
+      },
+    },
+    async ({ role, agentId, extraArgs, clear }) => {
+      try {
+        if (!configStore) return errText("config yok");
+        if (clear) {
+          const roles = configStore.get().roles;
+          const next = { ...roles, [role]: undefined };
+          configStore.setRoles(next);
+          return json({ ok: true, roles: configStore.get().roles });
+        }
+        if (!agentId) throw new StoreError("agentId gerekli (veya clear:true)");
+        if (!AGENT_REGISTRY.some((a) => a.id === agentId && a.headless)) {
+          throw new StoreError(`Bilinmeyen/headless olmayan ajan: ${agentId}`);
+        }
+        configStore.setRoles({ ...configStore.get().roles, [role]: { agentId, extraArgs } });
+        return json({ ok: true, roles: configStore.get().roles });
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  return server;
+}
