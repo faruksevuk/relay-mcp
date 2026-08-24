@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavBar } from "./components/NavBar";
 import { useHashRoute } from "./router";
 import { api } from "./api";
@@ -13,20 +13,69 @@ import { PortalPage } from "./pages/PortalPage";
 import { LoginPage } from "./pages/Login";
 import { getSession } from "./session";
 
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: string }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: "" };
+  }
+  static getDerivedStateFromError(error: unknown) {
+    return { hasError: true, error: String(error) };
+  }
+  componentDidCatch(error: unknown, info: unknown) {
+    console.error("UI Error caught by boundary:", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="page" style={{ textAlign: "center", padding: "60px 20px" }}>
+          <h2>Beklenmedik bir hata oluştu</h2>
+          <p className="muted" style={{ margin: "10px 0 20px" }}>
+            {this.state.error}
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+            <button
+              className="btn primary"
+              onClick={() => {
+                this.setState({ hasError: false, error: "" });
+                window.location.hash = "";
+                window.location.reload();
+              }}
+            >
+              Ana Sayfaya Dön
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                localStorage.removeItem("relay-session");
+                window.location.hash = "";
+                window.location.reload();
+              }}
+            >
+              Oturumu Sıfırla
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const route = useHashRoute();
   const view = route[0] ?? "";
 
-  // portal herkese acik bagimsiz sayfa: navbar/footer/auth yok
-  if (view === "portal") {
-    return (
-      <div className="portal-shell">
-        <PortalPage slug={route[1] ?? ""} />
-      </div>
-    );
-  }
-
-  return <AppShell view={view} route={route} />;
+  return (
+    <ErrorBoundary>
+      {view === "portal" ? (
+        <div className="portal-shell">
+          <PortalPage slug={route[1] ?? ""} />
+        </div>
+      ) : (
+        <AppShell view={view} route={route} />
+      )}
+    </ErrorBoundary>
+  );
 }
 
 function AppShell({ view, route }: { view: string; route: string[] }) {

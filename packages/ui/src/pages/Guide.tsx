@@ -118,7 +118,7 @@ export function Guide() {
             <div>
               <strong style={{ fontSize: 16, color: "var(--text)" }}>🚀 Başlangıç Durumunuz</strong>
               <span className="muted small" style={{ display: "block", marginTop: 2 }}>
-                Hesap: <strong>{session.user.email}</strong>
+                Hesap: <strong>{session?.user?.email ?? "Aktif Kullanıcı"}</strong>
               </span>
             </div>
             <span className="badge b-approved">✓ Oturum Aktif</span>

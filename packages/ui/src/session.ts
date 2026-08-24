@@ -7,7 +7,21 @@ export interface RelaySession {
 export function getSession(): RelaySession | null {
   try {
     const raw = localStorage.getItem("relay-session");
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      session: parsed.session ?? { access_token: "" },
+      user: {
+        id: parsed.user?.id ?? "",
+        email:
+          typeof parsed.user?.email === "string"
+            ? parsed.user.email
+            : typeof parsed.user === "string"
+            ? parsed.user
+            : undefined,
+      },
+    };
   } catch {
     return null;
   }
