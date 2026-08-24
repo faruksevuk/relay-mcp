@@ -6,6 +6,7 @@
     "relay": "./dist/index.js"
   },
   "scripts": {
+    "prebuild": "npm run build --workspace @relay/shared",
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json && node dist/index.js serve",
     "dev:mcp": "tsc -p tsconfig.json && node dist/index.js mcp",

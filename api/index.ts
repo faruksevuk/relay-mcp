@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
-import { createApp } from "../packages/server/dist/http.js";
-import { PgStore } from "../packages/server/dist/store.pg.js";
-import { Store } from "../packages/server/dist/store.js";
+import { createApp } from "../packages/server/src/http.js";
+import { PgStore } from "../packages/server/src/store.pg.js";
+import { Store } from "../packages/server/src/store.js";
 import type { IStore } from "@relay/shared";
 
 const dataDir = process.env.RELAY_DATA_DIR ?? "/tmp/.data";
