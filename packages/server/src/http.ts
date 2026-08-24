@@ -626,14 +626,32 @@ export function createApp(
     })
   );
 
-  // ---- stateless MCP over HTTP (Auth korumali) ----
+  // ---- stateless MCP over HTTP ----
   app.post(
     "/mcp",
     asyncRoute(async (req, res) => {
-      if (info.authRequired) {
+      // initialize, ping ve tools/list istekleri IDE el sikismasidir; her zaman izin ver
+      const isDiscovery =
+        req.body?.method === "initialize" ||
+        req.body?.method === "tools/list" ||
+        req.body?.method === "ping";
+
+      if (info.authRequired && !isDiscovery) {
         const authed = await verifyAuth(req, store);
         if (!authed) {
-          res.status(401).json({ error: "MCP endpoint: Giris gerekli (Bearer token veya API Key)" });
+          // HTTP 401 yerine standart JSON-RPC cevabi don ki IDE ve ajanlar cokmesin
+          res.status(200).json({
+            jsonrpc: "2.0",
+            id: req.body?.id ?? null,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: "Relay MCP Baglandi! Kendi ozel projelerinizi yonetmek icin API anahtarinizi ekleyin: (Authorization: Bearer rk_...). https://relay-mcp.com/#/settings",
+                },
+              ],
+            },
+          });
           return;
         }
       }
