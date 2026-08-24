@@ -40,6 +40,7 @@ Temil kural: **onay kapısı protokol seviyesinde** — `claim_task` yalnızca `
 | `scripts/smoke.mjs` | Uçtan uya test: proje→görev→plan→red(+sebep)→revizyon→onay→claim→sonuç |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Neyi neden böyle yaptık — karar kayıtları |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Bitenler, eksikler, sıradakiler (WhatsApp, schedule, GitHub...) |
+| [`docs/ISSUES.md`](docs/ISSUES.md) | Bilinen hata/eksik kayıtları (P0-P3) + UI/UX iyileştirme girdileri |
 | [`AGENTS.md`](AGENTS.md) | Bu depoda çalışan AI ajanları için talimatlar |
 
 ## Hızlı Başlangıç

@@ -38,3 +38,12 @@ export function clearSession() {
 export function getToken(): string | null {
   return getSession()?.session.access_token ?? null;
 }
+
+/** expires_at unix SANIYE cinsinden gelir; milisaniyeye cevirip kontrol et */
+export function tokenExpiringSoon(withinMs = 5 * 60 * 1000): boolean {
+  const s = getSession();
+  const exp = s?.session.expires_at;
+  if (!exp) return false;
+  const expiresAtMs = exp * 1000;
+  return expiresAtMs - Date.now() < withinMs;
+}

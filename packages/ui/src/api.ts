@@ -1,5 +1,5 @@
 import type { AttachmentMeta, Plan, PlanStatus, Project, Task, TaskStatus } from "@relay/shared";
-import { getSession, setSession, getToken } from "./session";
+import { getSession, setSession, getToken, clearSession, tokenExpiringSoon } from "./session";
 
 let refreshInFlight: Promise<boolean> | null = null;
 
@@ -26,11 +26,7 @@ function tryRefresh(): Promise<boolean> {
 
 /** Token su an gecerli mi; 5 dakika icinde bitiyorsa proaktif yenile */
 async function ensureFreshToken(): Promise<void> {
-  const s = getSession();
-  const exp = s?.session.expires_at;
-  if (!exp) return;
-  if (new Date(exp).getTime() - Date.now() > 5 * 60 * 1000) return;
-  await tryRefresh();
+  if (getToken() && tokenExpiringSoon()) await tryRefresh();
 }
 
 export interface Meta {
@@ -72,7 +68,14 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   // token expire olduysa bir kez yenile ve tekrar dene
   if (res.status === 401 && !isAuthPath) {
     const refreshed = await tryRefresh();
-    if (refreshed) res = await fetch(url, build());
+    if (refreshed) {
+      res = await fetch(url, build());
+    } else {
+      // yenilenemiyorsa oturumu temizle ve login'e yonlendir (portal haric)
+      clearSession();
+      if (!window.location.hash.startsWith("#/portal")) window.location.hash = "login";
+      throw new Error("Oturum süresi doldu, lütfen tekrar giriş yapın");
+    }
   }
 
   if (res.status === 204) return undefined as T;
