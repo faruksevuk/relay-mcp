@@ -6,6 +6,7 @@ import type { Meta } from "./api";
 import { Landing } from "./pages/Landing";
 import { Projects } from "./pages/Projects";
 import { Board } from "./pages/Board";
+import { Schedule } from "./pages/Schedule";
 import { Settings } from "./pages/Settings";
 import { Guide } from "./pages/Guide";
 import { PortalPage } from "./pages/PortalPage";
@@ -41,7 +42,7 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
   }, []);
 
   // Korunan sayfalar: yalnizca oturum acmis kullanicilar erisebilir
-  const protectedViews = ["projects", "board", "settings"];
+  const protectedViews = ["projects", "board", "schedule", "settings"];
   const isProtected = protectedViews.includes(view);
   const authRequired = !!meta?.authRequired;
 
@@ -69,14 +70,17 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
     case "":
       content = <Landing />;
       break;
+    case "guide":
+      content = <Guide />;
+      break;
     case "projects":
       content = <Projects />;
       break;
     case "board":
       content = <Board projectId={route[1]} />;
       break;
-    case "guide":
-      content = <Guide />;
+    case "schedule":
+      content = <Schedule />;
       break;
     case "settings":
       content = <Settings />;

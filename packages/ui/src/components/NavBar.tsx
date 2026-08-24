@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useHashRoute } from "../router";
 import { useT, setLang, type Lang } from "../i18n";
 
-export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void }) {
+export function NavBar({ user }: { user?: string; onLogout?: () => void }) {
   const route = useHashRoute();
   const [t, lang] = useT();
   const [theme, setTheme] = useState<"dark" | "light">(
@@ -11,18 +11,19 @@ export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void
 
   const active = route[0] ?? "";
 
-  // Giris yapilmamissa yalnizca Ana Sayfa ve Rehber gorunur; Projeler/Pano/Ayarlar login gerektirir
+  // Navbar sirasi: Ana Sayfa, Rehber, Projeler, Pano, Zamanlama, Ayarlar
   const items: [string, string][] = user
     ? [
-        ["", t("nav.home")],
-        ["projects", t("nav.projects")],
-        ["board", t("nav.board")],
-        ["guide", t("nav.guide")],
-        ["settings", t("nav.settings")],
+        ["", "Ana Sayfa"],
+        ["guide", "Rehber"],
+        ["projects", "Projeler"],
+        ["board", "Pano"],
+        ["schedule", "Zamanlama"],
+        ["settings", "Ayarlar"],
       ]
     : [
-        ["", t("nav.home")],
-        ["guide", t("nav.guide")],
+        ["", "Ana Sayfa"],
+        ["guide", "Rehber"],
       ];
 
   const toggleTheme = () => {
@@ -58,15 +59,24 @@ export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void
         </div>
 
         <div className="nav-right">
-          {!user && (
+          {!user ? (
             <>
               <a className="nav-link" href="#/login">
-                {t("nav.login")}
+                Giriş Yap
               </a>
               <a className="nav-link nav-cta" href="#/register">
-                {t("nav.register")}
+                Kayıt Ol
               </a>
             </>
+          ) : (
+            <a
+              href="#/settings"
+              className="chip"
+              title={`Hesap: ${user} (Ayarlar)`}
+              style={{ textDecoration: "none", cursor: "pointer" }}
+            >
+              👤 {user.split("@")[0]}
+            </a>
           )}
           <button className="lang-toggle" onClick={switchLang} title="TR / EN">
             <span className={lang === "tr" ? "on" : ""}>TR</span>
@@ -80,23 +90,6 @@ export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void
           >
             {theme === "light" ? "☾" : "☀"}
           </button>
-          {user && (
-            <>
-              <span className="chip" title={user}>
-                {user.split("@")[0]}
-              </span>
-              <button
-                className="icon-btn"
-                title="Çıkış"
-                onClick={() => {
-                  localStorage.removeItem("relay-session");
-                  onLogout();
-                }}
-              >
-                ⏻
-              </button>
-            </>
-          )}
         </div>
       </nav>
     </div>

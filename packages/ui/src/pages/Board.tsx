@@ -125,33 +125,54 @@ export function Board({ projectId }: { projectId?: string }) {
 
   return (
     <div className="page wide">
-      <div className="page-head">
+      <div className="page-head" style={{ marginBottom: 12 }}>
         <div>
           <h1>{t("board.title")}</h1>
           <p className="muted">{t("board.sub")}</p>
         </div>
-        <div className="row">
-          <select
-            className="project-select"
-            value={projectId ?? ""}
-            onChange={(e) => navigate(e.target.value ? `board/${e.target.value}` : "board")}
-          >
-            <option value="">{t("board.allProjects")}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+      </div>
+
+      {/* Modern Yatay Proje Filtreleme Barı */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20, borderBottom: "1px solid var(--border)", paddingBottom: 14 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <button
-            className="btn primary"
-            onClick={() =>
-              projects.length === 0 ? alert(t("board.noProjectWarn")) : setTaskDialog({ mode: "create" })
-            }
+            className={`btn small ${!projectId ? "primary" : "ghost"}`}
+            onClick={() => navigate("board")}
+            style={{ borderRadius: 99 }}
           >
-            {t("board.newTask")}
+            📁 {t("board.allProjects")} <span style={{ opacity: 0.8, fontSize: 11, marginLeft: 3 }}>({tasks.length})</span>
+          </button>
+          {projects.map((p) => {
+            const pCount = tasks.filter((tk) => tk.projectId === p.id).length;
+            return (
+              <button
+                key={p.id}
+                className={`btn small ${projectId === p.id ? "primary" : "ghost"}`}
+                onClick={() => navigate(`board/${p.id}`)}
+                style={{ borderRadius: 99 }}
+              >
+                {p.name} <span style={{ opacity: 0.8, fontSize: 11, marginLeft: 3 }}>({pCount})</span>
+              </button>
+            );
+          })}
+          <button
+            className="btn small ghost"
+            onClick={() => navigate("projects")}
+            title="Yeni Proje Ekle"
+            style={{ borderRadius: 99, opacity: 0.8 }}
+          >
+            + Proje Ekle
           </button>
         </div>
+
+        <button
+          className="btn primary"
+          onClick={() =>
+            projects.length === 0 ? alert(t("board.noProjectWarn")) : setTaskDialog({ mode: "create" })
+          }
+        >
+          + {t("board.newTask")}
+        </button>
       </div>
 
       {error && <div className="error-banner">Hata: {error}</div>}
