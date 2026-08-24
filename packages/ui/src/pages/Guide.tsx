@@ -1,143 +1,175 @@
+import { useState } from "react";
 import { AGENT_REGISTRY } from "@relay/shared";
+import { CopyButton } from "../components/Modal";
 
 const COMMANDS = [
   {
     cmd: "/relay",
-    what: "Tüm akışı koşturur: plan bekleyen görevleri planlatır, reddedilenleri yeniden planlar, onaylıları uygular.",
+    what: "Tüm akışı baştan sona koşturur: plan bekleyen görevleri planlatır, reddedilenleri revize ettirir, onaylanmışları repoda uygular.",
     example: "/relay",
-    note: "İşi olan her proje için ayrı worker açar (paralel). Onaysız işe asla başlamaz.",
+    note: "İşi olan her proje için ayrı worker açar (paralel). İnsan onayı olmayan hiçbir işe başlamaz.",
   },
   {
     cmd: "/relay-prepare",
-    what: "Projeyi Relay'e kaydeder ve hafızasını (.relay/kb) oluşturur.",
+    what: "Mevcut repoyu Relay'e tanıtır ve .relay/kb proje hafızasını (overview, stack, structure vb.) otomatik oluşturur.",
     example: "/relay-prepare this",
-    note: "'this' = bulunduğun klasör. Argümansız: hafızası boş tüm projeleri hazırlar.",
+    note: "'this' = bulunduğunuz klasör. Repo'yu haritalandırarak sonraki ajanların sıcak başlamasını sağlar.",
   },
   {
     cmd: "/relay-status",
-    what: "Sadece durum raporu verir; hiçbir işlem yapmaz.",
+    what: "Sadece durum raporu verir; hiçbir dosya veya plan değiştirmez.",
     example: "/relay-status",
-    note: "Proje başına görev/plan sayaçları + rol atamaları.",
+    note: "Projelerdeki açık görev, taslak plan ve onaylı iş sayaçlarını listeler.",
   },
   {
     cmd: "/relay-schedule",
-    what: "/relay'i zamanlar; tetiklenince işi olan projeler için paralel worker'lar başlar.",
+    what: "Zamanlanmış periyodik çalışma kuralları tanımlar.",
     example: "/relay-schedule every day at 10am, 6pm",
-    note: "Yönetim paneli: Ayarlar → Zamanlama. Sunucu açık olduğu sürece çalışır.",
+    note: "Tetiklendiğinde arka planda işi olan projeler için paralel worker döngüsü başlatır.",
   },
   {
     cmd: "/relay-model",
-    what: "Planner ve apply dalgalarına farklı ajan/model atar.",
-    example: "/relay-model planner opus · /relay-model apply codex gpt-5-mini · /relay-model clear",
-    note: "Atama yoksa /relay'i yazdığın CLI ve model her şeyi yapar.",
+    what: "Planlama (planner) ve uygulama (apply) aşamalarına farklı model/ajan atar.",
+    example: "/relay-model planner opus · /relay-model apply codex · /relay-model clear",
+    note: "Örn. Planlamayı güçlü bir akıl modeline, kodlamayı hızlı bir modele devredebilirsiniz.",
   },
 ];
 
-const STEPS = [
-  { n: 1, t: "Projeyi tanıt", d: "Projeler sayfasından ad + lokal repo yolu gir. Ya da CLI'da: /relay-prepare this" },
-  { n: 2, t: "Hafızayı oluştur", d: "/relay-prepare ile ajan repo'yu gezsin: overview, stack, structure (klasör haritası), screens, flows dokümanları yazılsın." },
-  { n: 3, t: "Ajanını bağla", d: "Ayarlar → ajanını seç → MCP config'i kopyala. Artık o oturumda /relay çalışır." },
-  { n: 4, t: "Feedback düş", d: "Panodan '+ Yeni Görev': müşterinin dediği olduğu gibi. Ekran görüntüsü/PDF de ekleyebilirsin." },
-  { n: 5, t: "Planlat", d: "Ajana '/relay' veya 'yeni görevleri planla'. Taslak İnceleme sütununa düşer." },
-  { n: 6, t: "Karar ver", d: "Düzenle · Onayla · Reddet(+sebep → AI yeni taslak üretir)." },
-  { n: 7, t: "Uygula", d: "Onaylı planı agent claim eder, repoPath'te uygular; sonuç + değişen dosyalar Tamamlananlar'a düşer." },
-];
-
-const RULES = [
-  ["Onay kapısı", "Plan insan tarafından onaylanmadan claim edilemez — bu protokol seviyesinde zorunlu, istisna yok."],
-  ["1 proje = 1 agent", "Paralel worker'lar proje bazında açılır; aynı projede iki agent birden koşmaz (TTL'li kilit var)."],
-  ["KB = hız, kod = gerçek", ".relay/kb klasörü klasör haritası ve bağlam taşır; ama ajan plan öncesi etkilenen her dosyayı koddan teyit eder (Doğrulama bölümü zorunlu)."],
-  ["Ekler nasıl yorumlanır?", "Görseller diske yazılır; ajan mutlak yoldan Read ile doğrudan açar. Çıkarımı bir kez analyze_task'e yazar — sonraki aşamalar görseli yeniden açmaz."],
-  ["Red döngüsü", "Red sebebini ajan okur, supersedesPlanId ile YENİ taslak üretir; eski sürüm arşivde kalır."],
-];
-
 export function Guide() {
+  const [selectedAgent, setSelectedAgent] = useState("cursor");
+  const agent = AGENT_REGISTRY.find((a) => a.id === selectedAgent) ?? AGENT_REGISTRY[0];
+
+  const cloudMcpConfig = JSON.stringify(
+    {
+      mcpServers: {
+        relay: {
+          url: "https://relay-mcp.com/mcp",
+          headers: {
+            Authorization: "Bearer rk_YOUR_API_KEY",
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Rehber</h1>
-          <p className="muted">Feedback'ten uygulamaya giden yol — kavramlar, komutlar, kurallar.</p>
+          <h1>📖 Relay Kullanım & Kurulum Rehberi</h1>
+          <p className="muted">Geri bildirimden çalışan koda giden tam döngü, MCP kurulumu ve komut referansı.</p>
         </div>
       </div>
 
-      {/* ---- akış ---- */}
+      {/* ---- 1. ADIM ADIM ÇALIŞMA MANTIĞI ---- */}
       <section className="settings-section">
-        <h2>Nasıl çalışır?</h2>
-        <div className="flow-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-          {[
-            ["Feedback", "Müşteri/memur ne dediyse ham haliyle görev olur (+ ekler)"],
-            ["AI Planı", "Ajan projenin hafızasından beslenip bölümlü plan üretir"],
-            ["Senin Onayın", "Düzenle / Reddet(+sebep) / Onayla — kapı burada"],
-            ["AI Uygulaması", "Onaylı plan ilgili repoda uygulanır, sonuç panoya düşer"],
-          ].map(([t, d]) => (
-            <div key={t} className="flow-card">
-              <h3 style={{ margin: "0 0 6px" }}>{t}</h3>
-              <p>{d}</p>
-            </div>
-          ))}
+        <h2>1. Çalışma Mantığı (4 Adımlı Yaşam Döngüsü)</h2>
+        <div className="flow-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", marginTop: 12 }}>
+          <div className="flow-card">
+            <span className="flow-step">1</span>
+            <h3>Ham Feedback</h3>
+            <p>Müşteri portalından veya panodan gelen hata, öneri ve ekran görüntüleri ham görev olarak Relay'e kaydedilir.</p>
+          </div>
+          <div className="flow-card">
+            <span className="flow-step">2</span>
+            <h3>AI Planlama</h3>
+            <p>Ajan proje hafızasını (.relay/kb) okur, kod tabanını inceler ve bölümlü taslak plan (submit_plan) sunar.</p>
+          </div>
+          <div className="flow-card">
+            <span className="flow-step">3</span>
+            <h3>İnsan Onayı</h3>
+            <p>Yönetici panodan planı onaylar, düzenler veya red sebebi belirterek AI'dan yeni revizyon ister.</p>
+          </div>
+          <div className="flow-card">
+            <span className="flow-step">4</span>
+            <h3>Kod Uygulaması</h3>
+            <p>Onaylanan planı ajan claim_task ile üstlenir, repoda kodu yazar, test eder ve sonucu panoya raporlar.</p>
+          </div>
         </div>
       </section>
 
-      {/* ---- adim adim ---- */}
+      {/* ---- 2. KURULUM SEÇENEKLERİ ---- */}
       <section className="settings-section">
-        <h2>İlk kurulum — sırayla</h2>
-        <div className="cards" style={{ marginTop: 10 }}>
-          {STEPS.map((s) => (
-            <div key={s.n} className="card">
-              <span className="flow-step">{s.n}</span>{" "}
-              <strong>{s.t}</strong>
-              <p className="muted small" style={{ margin: "4px 0 0" }}>{s.d}</p>
-            </div>
+        <h2>2. Ajanınıza Relay MCP Ekleyin</h2>
+        <p className="muted">
+          Ajanınızı ister <strong>Bulut MCP (relay-mcp.com)</strong> üzerinden bağlayın, ister <strong>Lokal stdio</strong> ile çalıştırın.
+        </p>
+
+        {/* Agent Picker */}
+        <div className="agent-grid" style={{ margin: "16px 0" }}>
+          {AGENT_REGISTRY.map((a) => (
+            <button
+              key={a.id}
+              className={`agent-tile${selectedAgent === a.id ? " selected" : ""}`}
+              onClick={() => setSelectedAgent(a.id)}
+            >
+              {a.logoFile ? (
+                <img className="agent-logo" src={a.logoFile} alt={a.name} style={{ width: 22, height: 22 }} />
+              ) : (
+                <span className="agent-icon">{a.icon}</span>
+              )}
+              <span className="agent-name">{a.name}</span>
+            </button>
           ))}
+        </div>
+
+        {/* Config box */}
+        <div className="card" style={{ padding: 18 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <strong>{agent.name} Yapılandırma Dosyası ({agent.mcpConfigPath})</strong>
+            <CopyButton text={cloudMcpConfig} />
+          </div>
+          <p className="muted small" style={{ margin: "0 0 10px" }}>
+            Ayarlar $\rightarrow$ API Anahtarları bölümünden bir anahtar (rk_...) oluşturup aşağıdaki config'e ekleyin:
+          </p>
+          <pre style={{ margin: 0, overflow: "auto" }}>
+            <code>{cloudMcpConfig}</code>
+          </pre>
         </div>
       </section>
 
-      {/* ---- komutlar ---- */}
+      {/* ---- 3. KOMUTLAR ---- */}
       <section className="settings-section">
-        <h2>Komut referansı</h2>
-        <div className="cards" style={{ marginTop: 10 }}>
+        <h2>3. Komut Referansı</h2>
+        <div className="cards" style={{ marginTop: 12 }}>
           {COMMANDS.map((c) => (
-            <article key={c.cmd} className="card">
-              <code className="mono" style={{ fontSize: 14 }}>{c.cmd}</code>
-              <p style={{ margin: "6px 0" }}>{c.what}</p>
-              <p className="muted small mono">örn: {c.example}</p>
-              <p className="hint">{c.note}</p>
+            <article key={c.cmd} className="card" style={{ padding: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <code className="mono" style={{ fontSize: 14, fontWeight: 700, color: "var(--accent)" }}>{c.cmd}</code>
+                <span className="muted small mono">{c.example}</span>
+              </div>
+              <p style={{ margin: "8px 0 6px", fontSize: 13.5 }}>{c.what}</p>
+              <p className="hint" style={{ margin: 0 }}>{c.note}</p>
             </article>
           ))}
         </div>
-        <p className="hint" style={{ marginTop: 10 }}>
-          Komut dosyaları <code>commands/</code> altında; hangi ajana nasıl kopyalanacağı{" "}
-          <a href="#/settings">Ayarlar → ajan detayı</a>'nda.
-        </p>
       </section>
 
-      {/* ---- kurallar ---- */}
+      {/* ---- 4. GÜVENLİK VE PROTOKOL KURALLARI ---- */}
       <section className="settings-section">
-        <h2>Bilmen gereken kurallar</h2>
-        <table className="kv" style={{ marginTop: 8 }}>
+        <h2>4. Temel İlkeler ve Güvenlik Kuralları</h2>
+        <table className="kv" style={{ marginTop: 10 }}>
           <tbody>
-            {RULES.map(([k, v]) => (
-              <tr key={k}>
-                <td style={{ width: 180 }}>{k}</td>
-                <td>{v}</td>
-              </tr>
-            ))}
+            <tr>
+              <td style={{ width: 220, fontWeight: 600 }}>İnsan Onay Kapısı</td>
+              <td>Bir plan insan tarafından onaylanmadan hiçbir ajan claim_task çağıramaz; protokol seviyesinde engellenmiştir.</td>
+            </tr>
+            <tr>
+              <td style={{ fontWeight: 600 }}>1 Proje = 1 Ajan Kuralı</td>
+              <td>Aynı projede çalışan birden fazla ajan birbirinin kodunu ezmesin diye projeler TTL'li kilit ile izole edilir.</td>
+            </tr>
+            <tr>
+              <td style={{ fontWeight: 600 }}>Doğrulama Sözleşmesi</td>
+              <td>"Hafızada yok ≠ kodda yok". Ajan plan sunmadan önce etkilenecek tüm dosyaları koddan bizzat doğrulamak zorundadır.</td>
+            </tr>
+            <tr>
+              <td style={{ fontWeight: 600 }}>Revizyon & Red Döngüsü</td>
+              <td>Reddedilen planın gerekçesi AI'a iletilir ve ajan supersedesPlanId ile bu gerekçeyi çözen yeni bir taslak sunar.</td>
+            </tr>
           </tbody>
         </table>
-      </section>
-
-      {/* ---- ajanlar ---- */}
-      <section className="settings-section">
-        <h2>Desteklenen ajanlar</h2>
-        <div className="landing-logos" style={{ marginTop: 8 }}>
-          {AGENT_REGISTRY.filter((a) => a.logoFile).map((a) => (
-            <img key={a.id} src={a.logoFile} alt={a.name} title={a.name} />
-          ))}
-        </div>
-        <p className="hint" style={{ marginTop: 8 }}>
-          Kurulumları için <a href="#/settings">Ayarlar</a>.
-        </p>
       </section>
     </div>
   );

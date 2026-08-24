@@ -1,39 +1,29 @@
-import { useEffect, useState } from "react";
-import { api } from "../api";
+import { useState } from "react";
 import { useHashRoute } from "../router";
 import { useT, setLang, type Lang } from "../i18n";
 
 export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void }) {
   const route = useHashRoute();
-  const [ok, setOk] = useState<boolean | null>(null);
-  const [t, lang, setLangState] = useT();
+  const [t, lang] = useT();
   const [theme, setTheme] = useState<"dark" | "light">(
     () => (document.documentElement.dataset.theme === "light" ? "light" : "dark")
   );
 
-  useEffect(() => {
-    let alive = true;
-    const check = () =>
-      api
-        .health()
-        .then(() => alive && setOk(true))
-        .catch(() => alive && setOk(false));
-    check();
-    const iv = setInterval(check, 8000);
-    return () => {
-      alive = false;
-      clearInterval(iv);
-    };
-  }, []);
-
   const active = route[0] ?? "";
-  const items: [string, string][] = [
-    ["", t("nav.home")],
-    ["projects", t("nav.projects")],
-    ["guide", t("nav.guide")],
-    ["board", t("nav.board")],
-    ["settings", t("nav.settings")],
-  ];
+
+  // Giris yapilmamissa yalnizca Ana Sayfa ve Rehber gorunur; Projeler/Pano/Ayarlar login gerektirir
+  const items: [string, string][] = user
+    ? [
+        ["", t("nav.home")],
+        ["projects", t("nav.projects")],
+        ["board", t("nav.board")],
+        ["guide", t("nav.guide")],
+        ["settings", t("nav.settings")],
+      ]
+    : [
+        ["", t("nav.home")],
+        ["guide", t("nav.guide")],
+      ];
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
@@ -90,10 +80,6 @@ export function NavBar({ user, onLogout }: { user?: string; onLogout: () => void
           >
             {theme === "light" ? "☾" : "☀"}
           </button>
-          <span className={`health ${ok === null ? "wait" : ok ? "up" : "down"}`}>
-            <i />
-            {ok === null ? "…" : ok ? t("nav.up") : t("nav.down")}
-          </span>
           {user && (
             <>
               <span className="chip" title={user}>

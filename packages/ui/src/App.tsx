@@ -31,8 +31,8 @@ export default function App() {
 function AppShell({ view, route }: { view: string; route: string[] }) {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [, force] = useState(0);
-  const [hasProjects, setHasProjects] = useState<boolean | null>(null);
   const session = getSession();
+
   useEffect(() => {
     api
       .meta()
@@ -40,18 +40,12 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (view === "") {
-      api
-        .projects()
-        .then((p) => setHasProjects(p.length > 0))
-        .catch(() => {});
-    }
-  }, [view]);
+  // Korunan sayfalar: yalnizca oturum acmis kullanicilar erisebilir
+  const protectedViews = ["projects", "board", "settings"];
+  const isProtected = protectedViews.includes(view);
+  const authRequired = !!meta?.authRequired;
 
-  const authGate = !!meta?.authRequired && !session;
-
-  if (authGate && view !== "login" && view !== "register") {
+  if (authRequired && isProtected && !session) {
     // korunan sayfa istendi ama oturum yok -> login'e yonlendir (hedefi hatirla)
     window.location.hash = `login?next=${encodeURIComponent(view)}`;
     return (
@@ -73,7 +67,7 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
   let content: React.ReactNode;
   switch (view) {
     case "":
-      content = <Landing hasProjects={hasProjects} />;
+      content = <Landing />;
       break;
     case "projects":
       content = <Projects />;
@@ -100,15 +94,18 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
 
   return (
     <div className="app">
-      <NavBar user={session?.user?.email} onLogout={() => {
-        localStorage.removeItem("relay-session");
-        window.location.hash = "";
-        force((x) => x + 1);
-      }} />
+      <NavBar
+        user={session?.user?.email}
+        onLogout={() => {
+          localStorage.removeItem("relay-session");
+          window.location.hash = "";
+          force((x) => x + 1);
+        }}
+      />
       <div className="route-fade" key={view}>
         {content}
       </div>
-      <footer className="footer muted small">Relay · not → plan → insan onayı → ajan</footer>
+      <footer className="footer muted small">Relay · Ham Feedback → AI Planı → İnsan Onayı → Ajan Uygulaması</footer>
     </div>
   );
 }

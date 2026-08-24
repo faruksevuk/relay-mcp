@@ -52,11 +52,18 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
   return (
     <div className="login-shell">
       <div className="card login-card">
-        <div className="brand" style={{ justifyContent: "center", marginBottom: 18 }}>
-          <span className="brand-dot" />
-          <span>Relay</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <a href="#/" className="muted small" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+            ← Ana Sayfaya Dön
+          </a>
         </div>
-        <h1>{mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}</h1>
+        <a href="#/" className="brand" style={{ justifyContent: "center", marginBottom: 18, textDecoration: "none" }}>
+          <span className="brand-dot" />
+          <span className="brand-name" style={{ fontSize: 20 }}>Relay</span>
+        </a>
+        <h1 style={{ textAlign: "center", margin: "0 0 16px", fontSize: 22 }}>
+          {mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
+        </h1>
 
         {meta && !meta.authRequired && (
           <div className="banner info">
@@ -65,7 +72,7 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
           </div>
         )}
         {err && <div className="error-banner">{err}</div>}
-        {!meta && <p className="muted">{t("common.loading")}</p>}
+        {!meta && <p className="muted">Yükleniyor...</p>}
 
         <form onSubmit={submit} className="form">
           <label className="field">
@@ -111,9 +118,4 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
       </div>
     </div>
   );
-}
-
-// t suanda kullanilmiyor; i18n anahtarlari sonraki fazda baglanacak
-function t(k: string) {
-  return k;
 }
