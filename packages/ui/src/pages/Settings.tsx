@@ -6,6 +6,7 @@ import type { Meta } from "../api";
 import { CopyButton, Modal } from "../components/Modal";
 import { getSession } from "../session";
 import { useT } from "../i18n";
+import { generateAllInOnePrompt } from "../utils/setupPrompts";
 
 const toPosix = (p: string) => p.replace(/\\/g, "/");
 
@@ -158,17 +159,17 @@ export function Settings() {
           ))}
         </div>
 
-        {agent && meta && (
+        {agent && (
           <div className="card" style={{ padding: 20 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div>
-                <strong style={{ fontSize: 15, color: "var(--text)" }}>{agent.name} Yapılandırma Dosyası</strong>
+                <strong style={{ fontSize: 15, color: "var(--text)" }}>✨ {agent.name} İçin Hepsi-Bir-Arada Kurulum Promptu (MCP + /relay)</strong>
                 <span className="muted small mono" style={{ display: "block", marginTop: 2 }}>{agent.mcpConfigPath}</span>
               </div>
-              <CopyButton text={mcpConfigFor(agent, meta)} />
+              <CopyButton text={generateAllInOnePrompt(agent, createdKey ?? (localStorage.getItem("relay_active_key") ?? ""))} />
             </div>
-            <pre style={{ margin: 0, background: "var(--bg-subtle)", padding: 14, borderRadius: "var(--r-s)", overflow: "auto" }}>
-              <code>{mcpConfigFor(agent, meta)}</code>
+            <pre style={{ margin: 0, background: "var(--bg-subtle)", padding: 14, borderRadius: "var(--r-s)", maxHeight: 220, overflow: "auto" }}>
+              <code>{generateAllInOnePrompt(agent, createdKey ?? (localStorage.getItem("relay_active_key") ?? ""))}</code>
             </pre>
           </div>
         )}

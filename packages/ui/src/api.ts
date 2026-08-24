@@ -108,4 +108,9 @@ export const api = {
     post<Plan>(`/api/plans/${id}/transition`, { to: "rejected", reason }),
   backToDraft: (id: string) => post<Plan>(`/api/plans/${id}/transition`, { to: "draft" }),
   deletePlan: (id: string) => del(`/api/plans/${id}`),
+
+  keys: () => req<{ id: string; label: string; keyPrefix: string; createdAt: string }[]>("/api/keys"),
+  createKey: (label?: string) =>
+    post<{ id: string; label: string; key: string; createdAt: string }>("/api/keys", { label }),
+  deleteKey: (id: string) => del(`/api/keys/${id}`),
 };

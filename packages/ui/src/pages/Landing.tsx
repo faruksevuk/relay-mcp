@@ -3,6 +3,7 @@ import { AGENT_REGISTRY } from "@relay/shared";
 import { navigate } from "../router";
 import { getSession } from "../session";
 import { CopyButton } from "../components/Modal";
+import { generateAllInOnePrompt } from "../utils/setupPrompts";
 
 const JIRA_VS_RELAY = [
   {
@@ -170,12 +171,12 @@ export function Landing() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
           <div className="card" style={{ padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong style={{ fontSize: 14, color: "var(--text)" }}>1. {currentAgent.name} MCP Kurulum Promptu</strong>
-              <CopyButton text={quickPrompt} />
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>1. {currentAgent.name} Hepsi-Bir-Arada Kurulum Promptu (MCP + /relay)</strong>
+              <CopyButton text={generateAllInOnePrompt(currentAgent, localStorage.getItem("relay_active_key") ?? "")} />
             </div>
-            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan sohbetine yapıştırın; config dosyasını kendisi ekler:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
-              <code>{quickPrompt}</code>
+            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan sohbetine yapıştırın; hem MCP'yi hem <code>/relay</code> kuralını kendisi kurar:</p>
+            <pre style={{ margin: 0, maxHeight: 200, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
+              <code>{generateAllInOnePrompt(currentAgent, localStorage.getItem("relay_active_key") ?? "")}</code>
             </pre>
           </div>
 
@@ -185,7 +186,7 @@ export function Landing() {
               <CopyButton text={relayRunPrompt} />
             </div>
             <p className="muted small" style={{ margin: "0 0 10px" }}>Ajanın görevleri planlayıp onaylı işleri uygulaması için:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
+            <pre style={{ margin: 0, maxHeight: 200, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
               <code>{relayRunPrompt}</code>
             </pre>
           </div>

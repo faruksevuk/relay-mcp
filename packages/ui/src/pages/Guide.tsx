@@ -5,6 +5,7 @@ import { getSession } from "../session";
 import { navigate } from "../router";
 import { api } from "../api";
 import type { Project } from "@relay/shared";
+import { generateAllInOnePrompt } from "../utils/setupPrompts";
 
 const COMMANDS = [
   {
@@ -74,39 +75,38 @@ const MCP_TOOLS = [
 export function Guide() {
   const session = getSession();
   const [activeTab, setActiveTab] = useState<"quickstart" | "playbook" | "commands" | "tools">("quickstart");
-  const [selectedAgent, setSelectedAgent] = useState("cursor");
+  const [selectedAgent, setSelectedAgent] = useState("antigravity");
   const [projects, setProjects] = useState<Project[]>([]);
+  const [activeApiKey, setActiveApiKey] = useState<string>(() => localStorage.getItem("relay_active_key") ?? "");
 
   useEffect(() => {
     api.projects().then(setProjects).catch(() => {});
-  }, []);
+    if (session) {
+      api.keys().then((keys) => {
+        if (keys.length > 0 && !activeApiKey) {
+          // Mevcut anahtarlar var ama secret görünmüyor, yeni bir tane oluşturmayı öner
+        }
+      }).catch(() => {});
+    }
+  }, [session, activeApiKey]);
+
+  const generateQuickKey = () => {
+    api.createKey("Hızlı Kurulum Anahtarı").then((res) => {
+      setActiveApiKey(res.key);
+      localStorage.setItem("relay_active_key", res.key);
+    }).catch((e) => alert("Anahtar oluşturulamadı: " + e));
+  };
 
   const agent = AGENT_REGISTRY.find((a) => a.id === selectedAgent) ?? AGENT_REGISTRY[0];
-
-  const cloudMcpConfig = JSON.stringify(
-    {
-      mcpServers: {
-        relay: {
-          url: "https://relay-mcp.com/mcp",
-          headers: {
-            Authorization: "Bearer rk_YOUR_API_KEY",
-          },
-        },
-      },
-    },
-    null,
-    2
-  );
-
-  const quickPrompt = `Aşağıdaki MCP sunucusunu ${agent.name} kurulumuma ekle ve overview aracıyla bağlandığını doğrula:\n\nConfig:\n${cloudMcpConfig}`;
+  const allInOnePrompt = generateAllInOnePrompt(agent, activeApiKey);
 
   return (
     <div className="page wide">
       <div className="page-head">
         <div>
-          <h1>📖 Kullanım & Uygulama Rehberi</h1>
+          <h1>📖 Kullanım & Kurulum Rehberi</h1>
           <p className="muted">
-            Relay yaşam döngüsü, ajan kurulumları, komut referansı ve en iyi geliştirme pratikleri.
+            Relay yaşam döngüsü, ajan kurulumları, /relay komutu ve MCP araç seti.
           </p>
         </div>
       </div>
@@ -138,13 +138,19 @@ export function Guide() {
 
             <div className="card" style={{ padding: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
               <span style={{ fontSize: 18, marginRight: 6 }}>2️⃣</span>
-              <strong>Ajan Entegrasyonu</strong>
+              <strong>API Anahtarı ({activeApiKey ? "✓ Hazır" : "Gerekli"})</strong>
               <p className="muted small" style={{ margin: "4px 0 8px" }}>
-                Cursor veya Claude Code'a MCP ekleyin.
+                {activeApiKey ? "Ajan kurulumuna gömüldü." : "Ajanınızın bağlanması için anahtar üretin."}
               </p>
-              <button className="btn small ghost" onClick={() => navigate("settings")}>
-                API Anahtarları & MCP
-              </button>
+              {!activeApiKey ? (
+                <button className="btn small primary" onClick={generateQuickKey}>
+                  ⚡ Tek Tıkla Anahtar Üret
+                </button>
+              ) : (
+                <button className="btn small ghost" onClick={() => navigate("settings")}>
+                  Anahtarları Yönet
+                </button>
+              )}
             </div>
 
             <div className="card" style={{ padding: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
@@ -167,7 +173,7 @@ export function Guide() {
           className={`btn small ${activeTab === "quickstart" ? "primary" : "ghost"}`}
           onClick={() => setActiveTab("quickstart")}
         >
-          ⚡ Hızlı Kurulum & MCP
+          ⚡ Hepsi-Bir-Arada Kurulum (MCP + /relay)
         </button>
         <button
           className={`btn small ${activeTab === "playbook" ? "primary" : "ghost"}`}
@@ -193,10 +199,19 @@ export function Guide() {
       {activeTab === "quickstart" && (
         <div>
           <div className="card" style={{ padding: 24, marginBottom: 24 }}>
-            <h2 style={{ fontSize: 20, margin: "0 0 8px" }}>Ajanınıza Relay MCP Ekleyin</h2>
-            <p className="muted" style={{ margin: "0 0 16px" }}>
-              Kullandığınız ajanı seçin; hazır yapılandırma dosyasını veya promptunu kopyalayıp doğrudan ajanınıza yapıştırın.
-            </p>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <h2 style={{ fontSize: 20, margin: "0 0 4px" }}>Ajanını Seç, Tek Promptla Kur</h2>
+                <p className="muted small" style={{ margin: 0 }}>
+                  Aşağıdaki prompt hem MCP sunucusunu ekler hem de <code>/relay</code> komutunu/skill dosyasını ajanınıza otomatik kurar.
+                </p>
+              </div>
+              {!activeApiKey && session && (
+                <button className="btn primary small" onClick={generateQuickKey}>
+                  ⚡ Promptu Gerçek API Anahtarınla Doldur
+                </button>
+              )}
+            </div>
 
             <div className="agent-grid" style={{ marginBottom: 20 }}>
               {AGENT_REGISTRY.map((a) => (
@@ -211,28 +226,21 @@ export function Guide() {
               ))}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
-              <div className="card" style={{ padding: 18 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <strong style={{ fontSize: 13.5 }}>1. Otomatik Kurulum Promptu</strong>
-                  <CopyButton text={quickPrompt} />
+            <div className="card" style={{ padding: 20, background: "var(--panel)", border: "1px solid var(--border-strong)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <div>
+                  <strong style={{ fontSize: 14, color: "var(--accent-light)" }}>
+                    ✨ {agent.name} İçin Tek Tıkla Kurulum Promptu (MCP + /relay)
+                  </strong>
+                  <p className="muted small" style={{ margin: "2px 0 0" }}>
+                    Ajan sohbetine yapıştırın; ajan MCP ayarını yapar, <code>/relay</code> kuralını oluşturur ve bağlantıyı doğrular:
+                  </p>
                 </div>
-                <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan sohbetine yapıştırın; config dosyasını kendisi düzenler:</p>
-                <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
-                  <code>{quickPrompt}</code>
-                </pre>
+                <CopyButton text={allInOnePrompt} />
               </div>
-
-              <div className="card" style={{ padding: 18 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <strong style={{ fontSize: 13.5 }}>2. Manuel Config ({agent.mcpConfigPath})</strong>
-                  <CopyButton text={cloudMcpConfig} />
-                </div>
-                <p className="muted small" style={{ margin: "0 0 10px" }}>Config dosyanıza doğrudan eklemek isterseniz:</p>
-                <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
-                  <code>{cloudMcpConfig}</code>
-                </pre>
-              </div>
+              <pre style={{ margin: 0, maxHeight: 260, overflow: "auto", background: "var(--bg-subtle)", padding: 14, borderRadius: "var(--r-s)" }}>
+                <code>{allInOnePrompt}</code>
+              </pre>
             </div>
           </div>
         </div>
