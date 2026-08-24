@@ -1,3 +1,12 @@
+## v0.10 — Portal v2, zamanlama sayfasi, stabilite (paralel ajan batch'i)
+
+- ✅ Portal v2: kategori etiketleri, Ctrl+V ekran goruntusu yapistirma, surukle-birak ekleme
+- ✅ Bagimsiz Zamanlama sayfasi (#/schedule) + korumali view listesi
+- ✅ Global ErrorBoundary (App.tsx icinde) - beyaz ekran riski kapandi
+- ✅ MCP handshake: token'siz ilk temasta cokcetmeyen rehber mesaj (initialize/tools/list her zaman acik)
+- ✅ Antigravity SKILL.md repo icine gomuldu
+- ✅ Segmented proje filtre cubugu; cikis/hesap silme Ayarlar altina tasindi
+
 ## v0.9 — Supabase calisma zamani hazir + RLS & Guvenlik Sertlestirmesi (2026-08-24)
 
 - ✅ **Asenkron IStore & Tam Parite**: `Store` ve `PgStore` birebir ayni asenkron `IStore` sozlesmesini gerceklestirir; `STORE=db` tum MCP ve REST uclarinda calisir.

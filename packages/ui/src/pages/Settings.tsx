@@ -178,6 +178,16 @@ export function Settings() {
       {/* ---- 2. API ANAHTARLARI (PAT) ---- */}
       <section className="settings-section">
         <h2>Kişisel Erişim Anahtarları (API Keys / PAT)</h2>
+        <div className="card" style={{ padding: 16, marginBottom: 14 }}>
+          <strong style={{ fontSize: 13 }}>Bu anahtar ne işe yarar?</strong>
+          <p className="muted small" style={{ margin: "6px 0 0", lineHeight: 1.6 }}>
+            Ajanın (Claude Code, Cursor vb.) bulutundaki Relay sunucusuna <strong>senin kimliğinle</strong>{" "}
+            bağlanmasını sağlar. Anahtarı MCP config'indeki{" "}
+            <code>headers.Authorization = "Bearer rk_..."</code> satırına gömersin — böylece ajanın
+            hangi kullanıcı olduğu bellidir, görevleri senin projelerine açar. Auth kapalıysa
+            (lokal mod) anahtara gerek yoktur.
+          </p>
+        </div>
         <p className="muted">Ajanlarınızın bulut MCP sunucusuna güvenli şekilde bağlanması için anahtar oluşturun.</p>
 
         <div className="card" style={{ padding: 20 }}>

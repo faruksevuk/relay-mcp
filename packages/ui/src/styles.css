@@ -209,6 +209,15 @@ code {
   color: var(--text);
   transition: all var(--t-fast) var(--ease);
 }
+.agent-pill-badge img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  /* marka rengi her temada gorunur olsun diye beyaz zemin plakasi */
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 3px;
+}
 .agent-pill-badge:hover {
   background: rgba(255, 255, 255, 0.09);
   border-color: var(--accent-light);
@@ -343,7 +352,16 @@ code {
 }
 .agent-tile:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: var(--shadow-2); }
 .agent-tile.selected { border-color: var(--accent-light); background: var(--accent-soft); box-shadow: var(--ring); }
-.agent-logo { display: block; width: 34px; height: 34px; object-fit: contain; }
+.agent-logo {
+  display: block;
+  width: 40px; height: 40px;
+  object-fit: contain;
+  /* marka rengi koyu/açik temada da kaybolmasin diye beyaz plaka */
+  background: #ffffff;
+  border-radius: var(--r-s);
+  padding: 5px;
+  border: 1px solid var(--border);
+}
 .agent-name { font-weight: 700; font-size: 13px; color: var(--text); }
 
 /* ---------- Banners ---------- */

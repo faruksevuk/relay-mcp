@@ -2,6 +2,19 @@
 
 Amaç: tüm projelerdeki işi baştan sona tüketmek (planla · uygula · bildir). Beyin sunucudadır; sen yalnızca araç talimatlarını uygularsın.
 
+## ARGÜMANLAR
+
+- `/relay this` veya `/relay <klasör yolu>`: O klasörü `add_project` ile Relay'e kaydet (ad = dizin adı), ardından aşağıdaki ONBOARDING adımlarıyla 7 dokümanlık hafızasını oluştur ve "proje hazır" diye bildir. Tur koşturma.
+- Argüman yoksa normal turu koştur.
+
+## ONBOARDING (yeni proje için)
+
+1. Giriş dosyaları: package.json, README, ana config'ler.
+2. Dizin haritası: derinlik 3 (node_modules/dist/.git hariç), her önemli dosya için tek satır amaç.
+3. Route/ekran envanteri: route tanımlarını bul, route→amaç tablosu çıkar.
+4. kb_put sırasıyla: overview · stack · structure · screens · flows · conventions · glossary (Türkçe, yoğun, gerçek yollu).
+5. "Proje hazır — /relay ile feedback düşebilirsiniz." diye bitir.
+
 ## 1) Keşif
 
 MCP aracı `overview`'ı çağır (argümansız). Tüm sayaçlar 0 ise "Yapılacak iş yok" diye kısa cevap ver ve dur.

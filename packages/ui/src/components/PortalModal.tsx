@@ -30,15 +30,20 @@ export function PortalModal({
   useEffect(refresh, [project.id]);
 
   const toggle = () => {
+    const turningOn = !enabled;
     fetch(`/api/projects/${project.id}/portal`, {
       method: "PUT",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ enabled: !enabled }),
+      body: JSON.stringify({ enabled: turningOn }),
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("hata"))))
       .then((p) => {
         setEnabled(!!p.portalEnabled);
         setSlug(p.portalSlug ?? "");
+        // kullanicinin talebi: ac dediginde portal gercekten acilsin
+        if (turningOn && p.portalSlug) {
+          window.open(`${window.location.origin}/#/portal/${p.portalSlug}`, "_blank");
+        }
       })
       .catch(() => {});
   };
@@ -78,9 +83,18 @@ export function PortalModal({
 
         <div className="card portal-step">
           <span className="flow-step">2</span>
-          <h4>Bağlantıyı paylaş</h4>
+          <h4>Portala git & paylaş</h4>
           {enabled && slug ? (
             <>
+              <a
+                className="btn primary block"
+                style={{ marginBottom: 8 }}
+                href={`#/portal/${slug}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Portalı Aç ↗
+              </a>
               <div className="row" style={{ alignItems: "center" }}>
                 <input className="mono" style={{ flex: 1 }} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
                 <button
@@ -93,14 +107,11 @@ export function PortalModal({
                 >
                   {copied ? "✓" : "Kopyala"}
                 </button>
-                <a className="btn small ghost" href={`#/portal/${slug}`} target="_blank" rel="noreferrer">
-                  Önizle →
-                </a>
               </div>
               <p className="hint">Bu sayfada proje adı ve açıklaman otomatik görünür; aşağıdaki karşılama metniyle kişiselleştir.</p>
             </>
           ) : (
-            <p className="muted small">Önce portalı aç.</p>
+            <p className="muted small">Önce portalı etkinleştir.</p>
           )}
         </div>
 
