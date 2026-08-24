@@ -2,13 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Plan, Project, Task } from "@relay/shared";
 import { api } from "../api";
+import { useT } from "../i18n";
 import { navigate } from "../router";
 import { Modal } from "../components/Modal";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { KbModal } from "../components/KbModal";
 import { PortalModal } from "../components/PortalModal";
-
-const KB_KEYS = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"] as const;
+import { toast } from "../components/Toast";
+import {
+  IconPlus, IconFolder, IconInbox, IconSparkle, IconCheckCircle,
+  IconPencil, IconTrash,
+} from "../components/icons";
 
 function ProjectForm({
   initial,
@@ -19,6 +23,7 @@ function ProjectForm({
   onClose: () => void;
   onSave: (data: { name: string; description: string; repoPath: string }) => void;
 }) {
+  const [t] = useT();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [repoPath, setRepoPath] = useState(initial?.repoPath ?? "");
@@ -30,32 +35,24 @@ function ProjectForm({
   };
 
   return (
-    <Modal title={initial ? "Projeyi Düzenle" : "Yeni Proje"} onClose={onClose}>
+    <Modal title={initial ? t("projects.editTitle") : t("projects.newTitle")} onClose={onClose}>
       <form onSubmit={submit} className="form">
         <label className="field">
-          Proje adı
+          {t("projects.form.name")}
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="örn: A Projesi" />
         </label>
         <label className="field">
-          Açıklama
+          {t("projects.form.desc")}
           <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <label className="field">
-          Lokal repo yolu
-          <input
-            value={repoPath}
-            onChange={(e) => setRepoPath(e.target.value)}
-            placeholder="D:/repos/ornek-proje"
-          />
-          <span className="hint">Ajan onaylı planı bu klasörde uygular. GitHub entegrasyonu sonraki fazda.</span>
+          {t("projects.form.repo")}
+          <input className="mono" style={{ fontSize: 12.5 }} value={repoPath} onChange={(e) => setRepoPath(e.target.value)} placeholder="D:/repos/ornek-proje" />
+          <span className="hint">{t("projects.form.repoHint")}</span>
         </label>
         <div className="row end">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Vazgeç
-          </button>
-          <button type="submit" className="btn primary">
-            Kaydet
-          </button>
+          <button type="button" className="btn ghost" onClick={onClose}>{t("common.cancel")}</button>
+          <button type="submit" className="btn primary">{t("common.save")}</button>
         </div>
       </form>
     </Modal>
@@ -63,6 +60,7 @@ function ProjectForm({
 }
 
 export function Projects() {
+  const [t] = useT();
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -89,39 +87,44 @@ export function Projects() {
     void load();
   }, [load]);
 
-  const act = async (fn: () => Promise<unknown>) => {
+  const act = async (fn: () => Promise<unknown>, okMsg?: string) => {
     try {
       await fn();
       await load();
       setError(null);
+      if (okMsg) toast(okMsg, "ok");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toast(e instanceof Error ? e.message : String(e), "err");
     }
   };
 
   return (
-    <div className="page">
-      <div className="page-head">
+    <div className="page wide">
+      <header className="page-head">
         <div>
-          <h1>Projeler</h1>
-          <p className="muted">Her proje bir repoya bağlıdır; feedback'ler ve planlar proje bazında ayrılır.</p>
+          <h1>{t("projects.title")}</h1>
+          <p className="sub">{t("projects.sub")}</p>
         </div>
         <button className="btn primary" onClick={() => setCreating(true)}>
-          + Yeni Proje
+          <IconPlus size={15} /> {t("projects.new")}
         </button>
-      </div>
+      </header>
 
-      {error && <div className="error-banner">Hata: {error}</div>}
+      {error && <div className="banner error" role="alert">{error}</div>}
 
       {projects.length === 0 ? (
-        <p className="empty big-empty">
-          Henüz proje yok. İlk projeni ekleyerek başla — ajanın çalışacağı repo yolunu girmen yeterli.
-        </p>
+        <div className="empty-state card">
+          <IconFolder size={26} />
+          <p className="t">{t("projects.empty")}</p>
+          <button className="btn primary sm" onClick={() => setCreating(true)}>
+            <IconPlus size={13} /> İlk projeyi ekle
+          </button>
+        </div>
       ) : (
         <div className="project-grid">
           {projects.map((p) => {
-            const taskCount = tasks.filter((t) => t.projectId === p.id).length;
-            const openTasks = tasks.filter((t) => t.projectId === p.id && t.status === "new").length;
+            const openTasks = tasks.filter((tk) => tk.projectId === p.id && tk.status === "new").length;
+            const totalTasks = tasks.filter((tk) => tk.projectId === p.id).length;
             const activePlans = plans.filter(
               (pl) => pl.projectId === p.id && ["draft", "approved", "in_progress"].includes(pl.status)
             ).length;
@@ -129,44 +132,29 @@ export function Projects() {
             return (
               <article
                 key={p.id}
-                className="card project-card expandable"
+                className="card interactive project-card"
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
-                  if (target.closest("button,a,input,textarea,select,details,summary,label,.kb-panel")) return;
+                  if (target.closest("button,a,input,textarea,select,details,summary,label")) return;
                   navigate(`board/${p.id}`);
                 }}
               >
                 <h3>{p.name}</h3>
-                {p.description && <p className="card-body">{p.description}</p>}
-                {p.repoPath && (
-                  <p className="mono muted small">{p.repoPath}</p>
-                )}
-                <div className="stats-row">
-                  <span className="stat warn-num">{openTasks} yeni görev</span>
-                  <span className="stat">{taskCount} görev toplam</span>
-                  <span className="stat accent-num">{activePlans} aktif plan</span>
-                  <span className="stat ok-num">{donePlans} tamamlanan</span>
+                {p.description && <p style={{ color: "var(--ink-2)", fontSize: 13 }}>{p.description}</p>}
+                {p.repoPath && <p className="repo">{p.repoPath}</p>}
+                <div className="stat-row">
+                  <span className="warn"><IconInbox size={12} /> <b>{openTasks}</b> yeni</span>
+                  <span><b>{totalTasks}</b> görev</span>
+                  <span className="acc"><IconSparkle size={12} /> <b>{activePlans}</b> plan</span>
+                  <span className="okc"><IconCheckCircle size={12} /> <b>{donePlans}</b> bitti</span>
                 </div>
-                
-                <div className="row">
-                  <a className="btn small primary" href={`#/board/${p.id}`}>
-                    Panoyu Aç →
-                  </a>
-                  <button className="btn small ghost" onClick={() => setKbProject(p)}>
-                    Hafıza
-                  </button>
-                  <button className="btn small ghost" onClick={() => setPortalProject(p)}>
-                    Feedback Portali
-                  </button>
-                  <button className="btn small ghost" onClick={() => setEditing(p)}>
-                    Düzenle
-                  </button>
-                  <button
-                    className="btn small danger ghost"
-                    onClick={() => setDeleting(p)}
-                  >
-                    Sil
-                  </button>
+                <div className="row" style={{ marginTop: 12 }}>
+                  <a className="btn primary sm" href={`#/board/${p.id}`}>{t("projects.openBoard")}</a>
+                  <button className="btn ghost sm" title="Proje hafızası (.relay/kb)" onClick={() => setKbProject(p)}>{t("projects.memory")}</button>
+                  <button className="btn ghost sm" onClick={() => setPortalProject(p)}>{t("projects.portal")}</button>
+                  <span className="spacer" />
+                  <button className="icon-btn" aria-label="Düzenle" onClick={() => setEditing(p)}><IconPencil size={14} /></button>
+                  <button className="icon-btn" aria-label="Sil" onClick={() => setDeleting(p)}><IconTrash size={14} /></button>
                 </div>
               </article>
             );
@@ -185,11 +173,7 @@ export function Projects() {
       )}
 
       {kbProject && (
-        <KbModal
-          projectId={kbProject.id}
-          projectName={kbProject.name}
-          onClose={() => setKbProject(null)}
-        />
+        <KbModal projectId={kbProject.id} projectName={kbProject.name} onClose={() => setKbProject(null)} />
       )}
 
       {(creating || editing) && (
@@ -205,6 +189,7 @@ export function Projects() {
               else await api.createProject(data);
               setCreating(false);
               setEditing(null);
+              toast(editing ? "Proje güncellendi" : "Proje eklendi", "ok");
             });
           }}
         />
@@ -218,7 +203,7 @@ export function Projects() {
           onConfirm={() => {
             const id = deleting.id;
             setDeleting(null);
-            void act(() => api.deleteProject(id));
+            void act(() => api.deleteProject(id), "Proje silindi");
           }}
         />
       )}

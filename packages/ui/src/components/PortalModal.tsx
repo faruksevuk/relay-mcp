@@ -1,21 +1,28 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type { Project } from "@relay/shared";
-import { Modal } from "./Modal";
+import { Modal, CopyButton } from "./Modal";
+import { IconCheck, IconExternal } from "./icons";
 
-export function PortalModal({
-  project,
-  onClose,
-}: {
-  project: Project;
-  onClose: () => void;
-}) {
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <div className="pstep">
+      <span className="step-n">{n}</span>
+      <div className="pstep-body">
+        <h4>{title}</h4>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PortalModal({ project, onClose }: { project: Project; onClose: () => void }) {
   const [enabled, setEnabled] = useState(!!project.portalEnabled);
   const [slug, setSlug] = useState(project.portalSlug ?? "");
   const [welcome, setWelcome] = useState(project.portalWelcome ?? "");
-  const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const refresh = () => {
+  useEffect(() => {
     fetch(`/api/projects/${project.id}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((p) => {
@@ -25,9 +32,7 @@ export function PortalModal({
         setWelcome(p.portalWelcome ?? "");
       })
       .catch(() => {});
-  };
-
-  useEffect(refresh, [project.id]);
+  }, [project.id]);
 
   const toggle = () => {
     const turningOn = !enabled;
@@ -36,11 +41,10 @@ export function PortalModal({
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify({ enabled: turningOn }),
     })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("hata"))))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("kaydedilemedi"))))
       .then((p) => {
         setEnabled(!!p.portalEnabled);
         setSlug(p.portalSlug ?? "");
-        // kullanicinin talebi: ac dediginde portal gercekten acilsin
         if (turningOn && p.portalSlug) {
           window.open(`${window.location.origin}/#/portal/${p.portalSlug}`, "_blank");
         }
@@ -57,79 +61,68 @@ export function PortalModal({
       .then((r) => {
         if (!r.ok) throw new Error("kaydedilemedi");
         setSaved(true);
-        setTimeout(() => setSaved(false), 1500);
+        setTimeout(() => setSaved(false), 1600);
       })
       .catch(() => {});
   };
 
-  const link = `${window.location.origin}/#/portal/${slug}`;
+  const link = slug ? `${window.location.origin}/#/portal/${slug}` : "";
 
   return (
     <Modal title="Feedback Portalı" onClose={onClose} wide>
       <div className="portal-setup">
-        <div className="card portal-step">
-          <span className="flow-step">1</span>
-          <h4>Portalı aç</h4>
-          <p>Müşterilerine vereceğin herkese açık bağlantı oluşur. Yazılanlar doğrudan bu projenin görevlerine düşer.</p>
-          <div className="row" style={{ alignItems: "center", gap: 10 }}>
-            <span className={`badge ${enabled ? "b-done" : "b-archived"}`}>
+        <Step n={1} title="Portalı aç">
+          <p className="hint" style={{ marginBottom: 10 }}>
+            Müşterilerine vereceğin herkese açık bağlantı oluşur; yazılanlar doğrudan bu projenin görevlerine düşer.
+          </p>
+          <div className="row">
+            <button
+              className={`switch${enabled ? " on" : ""}`}
+              role="switch"
+              aria-checked={enabled}
+              aria-label="Portal durumu"
+              onClick={toggle}
+            />
+            <span className={`badge ${enabled ? "b-approved" : "b-archived"}`}>
+              <span className="dot" />
               {enabled ? "AÇIK" : "KAPALI"}
             </span>
-            <button className="btn small primary" onClick={toggle}>
-              {enabled ? "Portalı Kapat" : "Portalı Aç"}
-            </button>
           </div>
-        </div>
+        </Step>
 
-        <div className="card portal-step">
-          <span className="flow-step">2</span>
-          <h4>Portala git & paylaş</h4>
+        <Step n={2} title="Bağlantıyı paylaş">
           {enabled && slug ? (
             <>
-              <a
-                className="btn primary block"
-                style={{ marginBottom: 8 }}
-                href={`#/portal/${slug}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Portalı Aç ↗
-              </a>
-              <div className="row" style={{ alignItems: "center" }}>
-                <input className="mono" style={{ flex: 1 }} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-                <button
-                  className="btn small"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(link).catch(() => {});
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  }}
-                >
-                  {copied ? "✓" : "Kopyala"}
-                </button>
+              <div className="row nowrap" style={{ flexWrap: "nowrap", marginBottom: 8 }}>
+                <input className="input mono" style={{ flex: 1, fontSize: 12.5 }} readOnly value={link} onFocus={(e) => e.currentTarget.select()} onClick={(e) => e.currentTarget.select()} />
+                <CopyButton text={link} />
               </div>
-              <p className="hint">Bu sayfada proje adı ve açıklaman otomatik görünür; aşağıdaki karşılama metniyle kişiselleştir.</p>
+              <a className="btn secondary sm" href={`#/portal/${slug}`} target="_blank" rel="noreferrer">
+                Portalı yeni sekmede aç <IconExternal size={13} />
+              </a>
             </>
           ) : (
-            <p className="muted small">Önce portalı etkinleştir.</p>
+            <p className="hint">Önce portalı etkinleştir.</p>
           )}
-        </div>
+        </Step>
 
-        <div className="card portal-step">
-          <span className="flow-step">3</span>
-          <h4>Karşılama mesajını özelleştir</h4>
+        <Step n={3} title="Karşılama mesajı">
           <textarea
+            className="input"
             rows={3}
             value={welcome}
             onChange={(e) => setWelcome(e.target.value)}
             placeholder="örn: Ürünümüzü kullandığınız için teşekkürler! Görüşünüz ekibimizle aynı gün paylaşılır."
+            style={{ marginBottom: 10 }}
           />
           <div className="row end">
-            <button className="btn small primary" onClick={saveWelcome}>
-              {saved ? "Kaydedildi ✓" : "Karşılamayı Kaydet"}
+            <button className="btn primary sm" disabled={!enabled} onClick={saveWelcome}>
+              {saved ? <IconCheck size={13} /> : null}
+              {saved ? "Kaydedildi" : "Karşılamayı kaydet"}
             </button>
           </div>
-        </div>
+          {!enabled && <p className="hint" style={{ marginTop: 6 }}>Karşılama metni portal açıktayken görünür.</p>}
+        </Step>
       </div>
     </Modal>
   );

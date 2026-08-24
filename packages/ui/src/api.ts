@@ -41,11 +41,10 @@ export interface Meta {
   supabaseAnonKey?: string | null;
 }
 
-interface ApiKeyRow {
+export interface ApiKeyRow {
   id: string;
   label?: string;
   name?: string;
-  key?: string;
   keyPrefix?: string;
   createdAt?: string;
 }
@@ -173,6 +172,7 @@ export const api = {
 
   keys: () => req<ApiKeyRow[]>("/api/keys"),
   createKey: (label: string) =>
-    post<{ id?: string; key?: string; label?: string }>("/api/keys", { label }),
+    post<{ id?: string; key?: string; keyPrefix?: string; label?: string }>("/api/keys", { label }),
   deleteKey: (id: string) => del(`/api/keys/${id}`),
+  deleteAccount: () => req<{ deleted: boolean }>("/api/auth/me", { method: "DELETE" }),
 };

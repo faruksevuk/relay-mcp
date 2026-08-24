@@ -11,6 +11,8 @@ import { Settings } from "./pages/Settings";
 import { Guide } from "./pages/Guide";
 import { PortalPage } from "./pages/PortalPage";
 import { LoginPage } from "./pages/Login";
+import { CommandPalette, useCommandPalette } from "./components/CommandPalette";
+import { Toaster } from "./components/Toast";
 import { getSession } from "./session";
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: string }> {
@@ -22,17 +24,17 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
     return { hasError: true, error: String(error) };
   }
   componentDidCatch(error: unknown, info: unknown) {
-    console.error("UI Error caught by boundary:", error, info);
+    console.error("UI error:", error, info);
   }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="page" style={{ textAlign: "center", padding: "60px 20px" }}>
-          <h2>Beklenmedik bir hata oluştu</h2>
-          <p className="muted" style={{ margin: "10px 0 20px" }}>
+        <div className="page" style={{ textAlign: "center", paddingTop: "18vh" }}>
+          <h1 style={{ fontSize: 22, fontWeight: 650, marginBottom: 8 }}>Beklenmedik bir hata oluştu</h1>
+          <p className="muted" style={{ margin: "0 auto 22px", maxWidth: "52ch", overflowWrap: "anywhere" }}>
             {this.state.error}
           </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+          <div className="row" style={{ justifyContent: "center" }}>
             <button
               className="btn primary"
               onClick={() => {
@@ -41,17 +43,17 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
                 window.location.reload();
               }}
             >
-              Ana Sayfaya Dön
+              Ana sayfaya dön
             </button>
             <button
-              className="btn ghost"
+              className="btn secondary"
               onClick={() => {
                 localStorage.removeItem("relay-session");
                 window.location.hash = "";
                 window.location.reload();
               }}
             >
-              Oturumu Sıfırla
+              Oturumu sıfırla
             </button>
           </div>
         </div>
@@ -68,9 +70,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       {view === "portal" ? (
-        <div className="portal-shell">
-          <PortalPage slug={route[1] ?? ""} />
-        </div>
+        <PortalPage slug={route[1]?.split("?")[0] ?? ""} />
       ) : (
         <AppShell view={view} route={route} />
       )}
@@ -82,35 +82,30 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [, force] = useState(0);
   const session = getSession();
+  const [paletteOpen, setPaletteOpen] = useCommandPalette();
 
   useEffect(() => {
-    api
-      .meta()
-      .then(setMeta)
-      .catch(() => {});
+    document.title =
+      view === "" ? "Relay — Feedback'ten uygulamaya" : `Relay · ${view.charAt(0).toUpperCase()}${view.slice(1)}`;
+  }, [view]);
+
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => {});
   }, []);
 
-  // Korunan sayfalar: yalnizca oturum acmis kullanicilar erisebilir
+  // Korunan sayfalar: yalnızca oturum açmış kullanıcılar erişebilir
   const protectedViews = ["projects", "board", "schedule", "settings"];
-  const isProtected = protectedViews.includes(view);
-  const authRequired = !!meta?.authRequired;
+  const needsLogin = !!meta?.authRequired && protectedViews.includes(view) && !session;
 
-  if (authRequired && isProtected && !session) {
-    // korunan sayfa istendi ama oturum yok -> login'e yonlendir (hedefi hatirla)
-    window.location.hash = `login?next=${encodeURIComponent(view)}`;
+  useEffect(() => {
+    if (needsLogin) window.location.hash = `login?next=${encodeURIComponent(view)}`;
+  }, [needsLogin, view]);
+
+  if (needsLogin) {
     return (
       <div className="login-shell">
         <p className="muted">Yönlendiriliyor…</p>
       </div>
-    );
-  }
-
-  if (view === "login" || view === "register") {
-    return (
-      <LoginPage
-        mode={view === "register" ? "signup" : "signin"}
-        onAuthed={() => force((x) => x + 1)}
-      />
     );
   }
 
@@ -134,31 +129,35 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
     case "settings":
       content = <Settings />;
       break;
+    case "login":
+    case "register":
+      content = (
+        <LoginPage mode={view === "register" ? "signup" : "signin"} onAuthed={() => force((x) => x + 1)} />
+      );
+      break;
     default:
       content = (
         <div className="page">
-          <h1>404</h1>
-          <p className="muted">
-            Sayfa bulunamadı. <a href="#/">Ana sayfa</a>
-          </p>
+          <div className="empty-state">
+            <h1 style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.03em", color: "var(--ink)" }}>404</h1>
+            <p className="t">Sayfa bulunamadı</p>
+            <a className="btn secondary sm" href="#/">Ana sayfa</a>
+          </div>
         </div>
       );
   }
 
   return (
     <div className="app">
-      <NavBar
-        user={session?.user?.email}
-        onLogout={() => {
-          localStorage.removeItem("relay-session");
-          window.location.hash = "";
-          force((x) => x + 1);
-        }}
-      />
+      <NavBar user={session?.user?.email} />
       <div className="route-fade" key={view}>
         {content}
       </div>
-      <footer className="footer muted small">Relay · Ham Feedback → AI Planı → İnsan Onayı → Ajan Uygulaması</footer>
+      <footer className="footer">
+        Relay · ham feedback → AI planı → insan onayı → ajan uygulaması
+      </footer>
+      {paletteOpen && session && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+      <Toaster />
     </div>
   );
 }

@@ -1,72 +1,52 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
-import { api } from "../api";
-import type { Meta } from "../api";
+import { RelayLogo } from "../components/BrandMarks";
+import { IconAlert } from "../components/icons";
 
 export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAuthed: () => void }) {
-  const [meta, setMeta] = useState<Meta | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.meta().then(setMeta).catch((e) => setErr(String(e)));
-  }, []);
+  const parseErr = async (res: Response): Promise<Error> => {
+    const body = await res.text();
+    try {
+      const parsed = JSON.parse(body);
+      if (parsed.error) return new Error(parsed.error);
+    } catch { /* düz metin */ }
+    return new Error(body);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setErr(null);
-
     if (mode === "signup" && password !== passwordConfirm) {
-      setErr("Girdiğiniz şifreler birbiriyle uyuşmuyor.");
+      setErr("Şifreler birbiriyle uyuşmuyor.");
       setBusy(false);
       return;
     }
-
     try {
-      const endpoint = mode === "signup" ? "/api/auth/register" : "/api/auth/login";
       if (mode === "signup") {
-        const regRes = await fetch(endpoint, {
+        const reg = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json; charset=utf-8" },
           body: JSON.stringify({ email, password }),
         });
-        if (!regRes.ok) {
-          const body = await regRes.text();
-          let msg = body;
-          try {
-            const parsed = JSON.parse(body);
-            if (parsed.error) msg = parsed.error;
-          } catch {}
-          throw new Error(msg);
-        }
+        if (!reg.ok) throw await parseErr(reg);
       }
-
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ email, password }),
       });
-      if (!res.ok) {
-        const body = await res.text();
-        let msg = body;
-        try {
-          const parsed = JSON.parse(body);
-          if (parsed.error) msg = parsed.error;
-        } catch {}
-        throw new Error(msg);
-      }
-
+      if (!res.ok) throw await parseErr(res);
       localStorage.setItem("relay-session", JSON.stringify(await res.json()));
       onAuthed();
-
-      // ?next= parametresi varsa oraya don, yoksa panoya
       const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
-      const next = q.get("next");
-      window.location.hash = next ? decodeURIComponent(next) : "board";
+      window.location.hash = q.get("next") ? decodeURIComponent(q.get("next")!) : "board";
       window.location.reload();
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : String(e2));
@@ -78,103 +58,56 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
   return (
     <div className="login-shell">
       <div className="card login-card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <a href="#/" className="muted small" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}>
-            ← Ana Sayfaya Dön
-          </a>
-        </div>
-
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <a href="#/" className="brand" style={{ justifyContent: "center", marginBottom: 12, textDecoration: "none" }}>
-            <span className="brand-dot" />
-            <span className="brand-name" style={{ fontSize: 22 }}>Relay</span>
+          <a href="#/" className="brand" style={{ justifyContent: "center", marginBottom: 14 }}>
+            <RelayLogo size={26} />
+            <span>Relay</span>
           </a>
-          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 800 }}>
-            {mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
+          <h1 style={{ fontSize: 19, fontWeight: 650 }}>
+            {mode === "signup" ? "Hesap oluştur" : "Giriş yap"}
           </h1>
-          <p className="muted small" style={{ margin: 0 }}>
+          <p className="muted small" style={{ marginTop: 4 }}>
             {mode === "signup"
-              ? "Projelerinizi ve onay panonuzu yönetmek için kaydolun"
-              : "Yönetim paneline erişmek için oturum açın"}
+              ? "Projelerini ve onay panonu yönetmek için kaydol."
+              : "Panona erişmek için oturum aç."}
           </p>
         </div>
 
-        {meta && !meta.authRequired && (
-          <div className="banner info" style={{ fontSize: 12.5, margin: "0 0 16px" }}>
-            💡 <strong>Not:</strong> Sunucuda <code>AUTH_REQUIRED=true</code> yapılandırılmadığında kayıt olma pasiftir.
+        {err && (
+          <div className="banner error" role="alert">
+            <IconAlert size={15} />
+            <span>{err}</span>
           </div>
         )}
 
-        {err && <div className="error-banner">{err}</div>}
-
         <form onSubmit={submit} className="form">
-          <div className="field">
-            <span>E-posta Adresi</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="sen@sirket.com"
-              autoFocus
-              required
-            />
-          </div>
-
-          <div className="field">
-            <span>Şifre</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="en az 8 karakter"
-              minLength={8}
-              required
-            />
-          </div>
-
+          <label className="field">
+            E-posta
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="sen@sirket.com" autoFocus required />
+          </label>
+          <label className="field">
+            Şifre
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="en az 8 karakter" minLength={8} required />
+          </label>
           {mode === "signup" && (
-            <div className="field">
-              <span>Şifre (Tekrar)</span>
-              <input
-                type="password"
-                value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)}
-                placeholder="şifrenizi tekrar girin"
-                minLength={8}
-                required
-              />
-            </div>
+            <label className="field">
+              Şifre (tekrar)
+              <input type="password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} placeholder="şifreni tekrar gir" minLength={8} required />
+            </label>
           )}
-
           <button
-            className="btn primary block big"
-            style={{ marginTop: 8 }}
-            disabled={
-              busy ||
-              !email ||
-              password.length < 8 ||
-              (mode === "signup" && passwordConfirm.length < 8)
-            }
+            className="btn primary lg block"
+            disabled={busy || !email || password.length < 8 || (mode === "signup" && passwordConfirm.length < 8)}
           >
-            {busy ? "Lütfen bekleyin…" : mode === "signup" ? "Hesap Oluştur & Başla" : "Giriş Yap"}
+            {busy ? "Bekle…" : mode === "signup" ? "Hesap oluştur ve başla" : "Giriş yap"}
           </button>
         </form>
 
-        <p className="muted small" style={{ textAlign: "center", marginTop: 20, marginBottom: 0 }}>
+        <p className="muted small" style={{ textAlign: "center", marginTop: 18 }}>
           {mode === "signup" ? (
-            <>
-              Zaten bir hesabın var mı?{" "}
-              <a href="#/login" style={{ color: "var(--accent-light)", fontWeight: 700, textDecoration: "none" }}>
-                Giriş yap
-              </a>
-            </>
+            <>Hesabın var mı? <a href="#/login" style={{ color: "var(--accent)", fontWeight: 600 }}>Giriş yap</a></>
           ) : (
-            <>
-              Henüz bir hesabın yok mu?{" "}
-              <a href="#/register" style={{ color: "var(--accent-light)", fontWeight: 700, textDecoration: "none" }}>
-                Ücretsiz kayıt ol
-              </a>
-            </>
+            <>Hesabın yok mu? <a href="#/register" style={{ color: "var(--accent)", fontWeight: 600 }}>Ücretsiz kaydol</a></>
           )}
         </p>
       </div>

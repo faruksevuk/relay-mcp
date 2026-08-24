@@ -3,10 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#06070d" />
-    <meta name="description" content="Relay — feedback'ten uygulamaya: AI planı üretir, sen onaylarsın, AI uygular." />
+    <meta name="theme-color" content="#101018" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+    <meta name="description" content="Relay — ham feedback'i plana çevirir, sen onaylarsın, ajan uygular. Onaysız kod değişikliği imkânsız." />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Relay — Feedback to Shipped Code</title>
+    <title>Relay — Feedback'ten uygulamaya</title>
+    <script>
+      // ilk boyamadan once tema (flash yok)
+      try {
+        var t = localStorage.getItem("relay-theme");
+        if (!t) t = "dark";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
