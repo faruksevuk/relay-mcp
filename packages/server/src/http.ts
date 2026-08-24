@@ -449,7 +449,13 @@ export function createApp(
         password: input.password,
       });
       if (error || !data.session) {
-        throw new StoreError("E-posta veya sifre hatali", 401);
+        const isEmailConfirm = /confirm/i.test(error?.message ?? "");
+        throw new StoreError(
+          isEmailConfirm
+            ? "E-posta adresinizi onaylamanız gerekiyor (gelen kutunuzu kontrol edin)."
+            : "E-posta veya şifre hatalı",
+          401
+        );
       }
       securityHeaders(res);
       res.json({
