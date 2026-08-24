@@ -4,6 +4,7 @@ import type { Plan, Project, Task } from "@relay/shared";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { navigate } from "../router";
+import { getCached, setCached } from "../cache";
 import { Modal } from "../components/Modal";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { KbModal } from "../components/KbModal";
@@ -61,9 +62,10 @@ function ProjectForm({
 
 export function Projects() {
   const [t] = useT();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => getCached("projects") ?? []);
+  const [tasks, setTasks] = useState<Task[]>(() => getCached("tasks") ?? []);
+  const [plans, setPlans] = useState<Plan[]>(() => getCached("plans") ?? []);
+  const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Project | null>(null);
@@ -73,12 +75,17 @@ export function Projects() {
 
   const load = useCallback(async () => {
     try {
-      const [p, t, pl] = await Promise.all([api.projects(), api.tasks(), api.plans()]);
+      const [p, tk, pl] = await Promise.all([api.projects(), api.tasks(), api.plans()]);
+      setCached("projects", p);
+      setCached("tasks", tk);
+      setCached("plans", pl);
       setProjects(p);
-      setTasks(t);
+      setTasks(tk);
       setPlans(pl);
+      setLoaded(true);
       setError(null);
     } catch (e) {
+      setLoaded(true);
       setError(e instanceof Error ? e.message : String(e));
     }
   }, []);
@@ -112,12 +119,22 @@ export function Projects() {
 
       {error && <div className="banner error" role="alert">{error}</div>}
 
-      {projects.length === 0 ? (
+      {!loaded && projects.length === 0 ? (
+        <div className="project-grid" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card skel-card">
+              <div className="skel-line w60" />
+              <div className="skel-line w90" />
+              <div className="skel-line w80" />
+            </div>
+          ))}
+        </div>
+      ) : loaded && projects.length === 0 ? (
         <div className="empty-state card">
           <IconFolder size={26} />
           <p className="t">{t("projects.empty")}</p>
           <button className="btn primary sm" onClick={() => setCreating(true)}>
-            <IconPlus size={13} /> İlk projeyi ekle
+            <IconPlus size={13} /> {t("projects.new")}
           </button>
         </div>
       ) : (

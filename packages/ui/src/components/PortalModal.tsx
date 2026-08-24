@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Project } from "@relay/shared";
+import { api } from "../api";
 import { Modal, CopyButton } from "./Modal";
 import { IconCheck, IconExternal } from "./icons";
 
@@ -23,8 +24,9 @@ export function PortalModal({ project, onClose }: { project: Project; onClose: (
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/projects/${project.id}`)
-      .then((r) => (r.ok ? r.json() : null))
+    api
+      .projects()
+      .then((list) => list.find((p) => p.id === project.id) ?? null)
       .then((p) => {
         if (!p) return;
         setEnabled(!!p.portalEnabled);
@@ -36,12 +38,9 @@ export function PortalModal({ project, onClose }: { project: Project; onClose: (
 
   const toggle = () => {
     const turningOn = !enabled;
-    fetch(`/api/projects/${project.id}/portal`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ enabled: turningOn }),
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("kaydedilemedi"))))
+    api
+      .setPortal(project.id, turningOn)
+      .catch((e) => Promise.reject(e))
       .then((p) => {
         setEnabled(!!p.portalEnabled);
         setSlug(p.portalSlug ?? "");
@@ -49,17 +48,13 @@ export function PortalModal({ project, onClose }: { project: Project; onClose: (
           window.open(`${window.location.origin}/#/portal/${p.portalSlug}`, "_blank");
         }
       })
-      .catch(() => {});
+      .catch((e) => console.error("portal toggle:", e));
   };
 
   const saveWelcome = () => {
-    fetch(`/api/projects/${project.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ portalWelcome: welcome }),
-    })
-      .then((r) => {
-        if (!r.ok) throw new Error("kaydedilemedi");
+    api
+      .updateProject(project.id, { portalWelcome: welcome })
+      .then(() => {
         setSaved(true);
         setTimeout(() => setSaved(false), 1600);
       })

@@ -244,6 +244,7 @@ export function createApp(
           name: z.string().min(1).optional(),
           description: z.string().optional(),
           repoPath: z.string().optional(),
+          portalWelcome: z.string().optional(),
         }),
         req.body
       );

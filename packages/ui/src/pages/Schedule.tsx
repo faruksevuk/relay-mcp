@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "../i18n";
 import { toast } from "../components/Toast";
+import { api } from "../api";
 import { IconClock, IconPlus, IconTrash } from "../components/icons";
 
 interface ScheduleRow { id: string; raw: string; days: number[]; times: string[] }
@@ -15,8 +16,8 @@ export function Schedule() {
   const [raw, setRaw] = useState("");
 
   useEffect(() => {
-    fetch("/api/config")
-      .then((r) => (r.ok ? r.json() : null))
+    api
+      .getConfig()
       .then((cfg) => {
         if (!cfg) return;
         setSchedules(cfg.schedules ?? []);
@@ -29,23 +30,18 @@ export function Schedule() {
     const dayNames = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
     const text = rawString || `${days.map((d) => dayNames[d === 0 ? 6 : d - 1]).join(",")} at ${times.join(", ")}`;
     try {
-      const r = await fetch("/api/schedules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ raw: text }),
-      });
-      if (!r.ok) throw new Error(await r.text());
+      await api.addSchedule(text);
       setRaw("");
       toast("Zamanlama eklendi", "ok");
-      const cfg = await fetch("/api/config").then((x) => x.json());
-      setSchedules(cfg.schedules ?? []);
+      const cfg = await api.getConfig();
+      if (cfg) setSchedules(cfg.schedules ?? []);
     } catch (e) {
       toast(String(e), "err");
     }
   };
 
   const removeSchedule = async (id: string) => {
-    await fetch(`/api/schedules/${id}`, { method: "DELETE" });
+    await api.removeSchedule(id);
     setSchedules((prev) => prev.filter((x) => x.id !== id));
     toast("Zamanlama kaldırıldı", "ok");
   };
@@ -53,11 +49,7 @@ export function Schedule() {
   const toggleTrigger = () => {
     const next = !triggers.feedbackAdded;
     setTriggers({ feedbackAdded: next });
-    void fetch("/api/config/triggers", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ feedbackAdded: next }),
-    });
+    void api.setTrigger(next).catch(() => {});
   };
 
   // pazartesi-başlangıçlı gösterim: JS day 0=paz → dizide sona

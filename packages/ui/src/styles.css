@@ -613,6 +613,7 @@ code {
 /* ============ Skeletons ============ */
 
 .skel-card { pointer-events: none; }
+.skel-card { pointer-events: none; }
 .skel-line {
   height: 12px;
   border-radius: 6px;
@@ -621,6 +622,7 @@ code {
   background-size: 200% 100%;
   animation: shimmer 1.3s linear infinite;
 }
+.skel-line.w40 { width: 40%; }
 .skel-line.w60 { width: 60%; } .skel-line.w80 { width: 82%; } .skel-line.w90 { width: 92%; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 

@@ -262,6 +262,9 @@ export class Store implements IStore {
     if (patch.name !== undefined) project.name = patch.name.trim();
     if (patch.description !== undefined) project.description = patch.description;
     if (patch.repoPath !== undefined) project.repoPath = patch.repoPath;
+    if ((patch as { portalWelcome?: string }).portalWelcome !== undefined) {
+      project.portalWelcome = (patch as { portalWelcome?: string }).portalWelcome;
+    }
     project.updatedAt = nowIso();
     this.save();
     return project;

@@ -194,11 +194,12 @@ export class PgStore implements IStore {
 
   async updateProject(id: string, patch: UpdateProjectInput): Promise<Project> {
     await this.requireProject(id);
-    const rows =
-      await this.sql`update projects set
+      const rows =
+        await this.sql`update projects set
         name = coalesce(${patch.name !== undefined ? patch.name.trim() : null}, name),
         description = coalesce(${patch.description ?? null}, description),
         repo_path = coalesce(${patch.repoPath ?? null}, repo_path),
+        portal_welcome = coalesce(${(patch as { portalWelcome?: string }).portalWelcome ?? null}, portal_welcome),
         updated_at = ${nowIso()}
       where id = ${id} returning *`;
     return this.mapProject(rows[0]);

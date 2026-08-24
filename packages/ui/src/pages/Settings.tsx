@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AGENT_REGISTRY } from "@relay/shared";
 import type { AgentDef } from "@relay/shared";
 import { api } from "../api";
-import type { ApiKeyRow } from "../api";
+import type { ApiKeyRow, AuditRow, RolesState } from "../api";
 import { CopyButton, Modal } from "../components/Modal";
 import { getSession } from "../session";
 import { useT } from "../i18n";
@@ -27,11 +27,8 @@ export function Settings() {
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [roles, setRoles] = useState<{
-    planner?: { agentId: string; extraArgs?: string[] };
-    apply?: { agentId: string; extraArgs?: string[] };
-  }>({});
-  const [auditRows, setAuditRows] = useState<{ id: string; ts: string; actor: string; action: string; summary: string }[]>([]);
+  const [roles, setRoles] = useState<RolesState>({});
+  const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [commandMd, setCommandMd] = useState<Record<string, string>>({});
 
   const loadKeys = () => {
@@ -45,14 +42,8 @@ export function Settings() {
         .then((t) => setCommandMd((prev) => ({ ...prev, [src]: t })))
         .catch(() => {});
     }
-    fetch("/api/audit?limit=20")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setAuditRows)
-      .catch(() => {});
-    fetch("/api/config")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((cfg) => cfg && setRoles(cfg.roles ?? {}))
-      .catch(() => {});
+    api.audit(20).then(setAuditRows).catch(() => {});
+    api.getConfig().then((cfg) => cfg && setRoles(cfg.roles ?? {})).catch(() => {});
     loadKeys();
   }, []);
 
@@ -199,14 +190,13 @@ export function Settings() {
             <button
               className="btn ghost sm"
               onClick={() =>
-                void fetch("/api/config/roles", {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json; charset=utf-8" },
-                  body: JSON.stringify({}),
-                }).then(() => {
-                  setRoles({});
-                  toast("Roller temizlendi", "ok");
-                })
+                void api
+                  .setRoles({})
+                  .then(() => {
+                    setRoles({});
+                    toast("Roller temizlendi", "ok");
+                  })
+                  .catch(() => {})
               }
             >
               Temizle

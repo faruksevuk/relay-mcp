@@ -49,6 +49,26 @@ export interface ApiKeyRow {
   createdAt?: string;
 }
 
+export interface RolesState {
+  planner?: { agentId: string; extraArgs?: string[] };
+  apply?: { agentId: string; extraArgs?: string[] };
+}
+
+export interface ScheduleRow {
+  id: string;
+  raw: string;
+  days: number[];
+  times: string[];
+}
+
+export interface AuditRow {
+  id: string;
+  ts: string;
+  actor: string;
+  action: string;
+  summary: string;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const isAuthPath = url.startsWith("/api/auth/");
   if (!isAuthPath) await ensureFreshToken();
@@ -169,6 +189,28 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ content }),
     }),
+
+  setPortal: (projectId: string, enabled: boolean) =>
+    req<Project>(`/api/projects/${projectId}/portal`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    }),
+
+  audit: (limit = 20) => req<AuditRow[]>(`/api/audit?limit=${limit}`),
+  getConfig: () =>
+    req<{ roles: RolesState; schedules: ScheduleRow[]; triggers: { feedbackAdded?: boolean } } | null>(
+      "/api/config"
+    ),
+  setRoles: (roles: Record<string, unknown>) =>
+    req<RolesState>("/api/config/roles", { method: "PUT", body: JSON.stringify(roles) }),
+  setTrigger: (feedbackAdded: boolean) =>
+    req<{ feedbackAdded?: boolean }>("/api/config/triggers", {
+      method: "PUT",
+      body: JSON.stringify({ feedbackAdded }),
+    }),
+  schedules: () => req<ScheduleRow[]>("/api/schedules"),
+  addSchedule: (raw: string) => post<ScheduleRow>("/api/schedules", { raw }),
+  removeSchedule: (id: string) => del(`/api/schedules/${id}`),
 
   keys: () => req<ApiKeyRow[]>("/api/keys"),
   createKey: (label: string) =>

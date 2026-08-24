@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
+import { api } from "../api";
 
 const KB_KEYS = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
 
@@ -24,12 +25,14 @@ export function KbModal({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    fetch(`/api/projects/${projectId}/kb`)
-      .then((r) => r.json())
+  const loadDocs = () => {
+    api
+      .kbList(projectId)
       .then(setDocs)
       .catch(() => {});
-  }, [projectId]);
+  };
+
+  useEffect(loadDocs, [projectId]);
 
   const pick = (key: string) => {
     setActive(key);
@@ -39,15 +42,9 @@ export function KbModal({
   const save = () => {
     if (!active) return;
     setSaving(true);
-    fetch(`/api/projects/${projectId}/kb/${active}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ content: draft }),
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("kaydedilemedi"))))
-      .then(() => fetch(`/api/projects/${projectId}/kb`))
-      .then((r) => r.json())
-      .then(setDocs)
+    api
+      .kbSave(projectId, active, draft)
+      .then(loadDocs)
       .catch(() => {})
       .finally(() => setSaving(false));
   };

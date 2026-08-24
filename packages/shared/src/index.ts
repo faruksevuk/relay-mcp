@@ -64,6 +64,7 @@ export const UpdateProjectInput = z.object({
   name: z.string().min(1).optional(),
   description: z.string().optional(),
   repoPath: z.string().optional(),
+  portalWelcome: z.string().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
