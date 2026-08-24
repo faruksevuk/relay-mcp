@@ -389,9 +389,9 @@ export function createApp(
   app.post(
     "/api/auth/register",
     asyncRoute(async (req, res) => {
-      if (!info.authRequired || !info.supabaseServiceKey || !info.supabaseUrl) {
-        throw new StoreError("Auth bu kurulumda yapilandirilmadi", 503);
-      }
+      const url = info.supabaseUrl || "https://mdijdvajvojpcunulwof.supabase.co";
+      const anon = info.supabaseAnonKey || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaWpkdmFqdm9qcGN1bnVsd29mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc1MDcwNjUsImV4cCI6MjEwMzA4MzA2NX0.OtYJsb9S--FxbvF66W8FiW726zFhPdtBzOubYMA5N6U";
+
       const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
       if (tooManyAttempts(`reg:${ip}`, 5, 60 * 60_000)) {
         throw new StoreError("Cok fazla deneme", 429);
@@ -401,15 +401,28 @@ export function createApp(
         req.body
       );
       const { createClient } = await import("@supabase/supabase-js");
-      const admin = createClient(info.supabaseUrl, info.supabaseServiceKey);
-      const { error } = await admin.auth.admin.createUser({
-        email: input.email.toLowerCase(),
-        password: input.password,
-        email_confirm: true,
-      });
-      if (error) {
-        const dup = /already|duplicate|exists/i.test(error.message);
-        throw new StoreError(dup ? "Bu e-posta zaten kayitli" : `Kayit basarisiz: ${error.message}`, dup ? 409 : 400);
+
+      if (info.supabaseServiceKey) {
+        const admin = createClient(url, info.supabaseServiceKey);
+        const { error } = await admin.auth.admin.createUser({
+          email: input.email.toLowerCase(),
+          password: input.password,
+          email_confirm: true,
+        });
+        if (error) {
+          const dup = /already|duplicate|exists/i.test(error.message);
+          throw new StoreError(dup ? "Bu e-posta zaten kayitli" : `Kayit basarisiz: ${error.message}`, dup ? 409 : 400);
+        }
+      } else {
+        const client = createClient(url, anon);
+        const { error } = await client.auth.signUp({
+          email: input.email.toLowerCase(),
+          password: input.password,
+        });
+        if (error) {
+          const dup = /already|duplicate|exists/i.test(error.message);
+          throw new StoreError(dup ? "Bu e-posta zaten kayitli" : `Kayit basarisiz: ${error.message}`, dup ? 409 : 400);
+        }
       }
       res.status(201).json({ ok: true });
     })
@@ -418,9 +431,9 @@ export function createApp(
   app.post(
     "/api/auth/login",
     asyncRoute(async (req, res) => {
-      if (!info.authRequired || !info.supabaseUrl || !info.supabaseAnonKey) {
-        throw new StoreError("Auth bu kurulumda yapilandirilmadi", 503);
-      }
+      const url = info.supabaseUrl || "https://mdijdvajvojpcunulwof.supabase.co";
+      const anon = info.supabaseAnonKey || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaWpkdmFqdm9qcGN1bnVsd29mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc1MDcwNjUsImV4cCI6MjEwMzA4MzA2NX0.OtYJsb9S--FxbvF66W8FiW726zFhPdtBzOubYMA5N6U";
+
       const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
       if (tooManyAttempts(`login:${ip}`, 10, 10 * 60_000)) {
         throw new StoreError("Cok fazla deneme, sonra tekrar dene", 429);
@@ -430,7 +443,7 @@ export function createApp(
         req.body
       );
       const { createClient } = await import("@supabase/supabase-js");
-      const client = createClient(info.supabaseUrl, info.supabaseAnonKey);
+      const client = createClient(url, anon);
       const { data, error } = await client.auth.signInWithPassword({
         email: input.email,
         password: input.password,

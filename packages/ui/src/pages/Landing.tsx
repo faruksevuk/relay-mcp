@@ -58,7 +58,8 @@ export function Landing() {
   const quickPrompt = `Aşağıdaki MCP sunucusunu ${currentAgent.name} kurulumuma ekle ve overview aracıyla bağlandığını doğrula:\n\nConfig:\n${cloudMcpJson}`;
   const relayRunPrompt = `Relay orkestrasyonunu başlat:\n1. overview ile işleri listele\n2. next_action döngüsüyle plan üret veya onaylı işleri uygula\n3. /relay`;
 
-  const scrollToQuickstart = () => {
+  const scrollToQuickstart = (agentId?: string) => {
+    if (agentId) setSelectedAgent(agentId);
     document.getElementById("quickstart")?.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -83,8 +84,8 @@ export function Landing() {
 
         {/* PRIMARY DEVELOPER-FIRST CTAS */}
         <div className="hero-cta" style={{ justifyContent: "center", gap: 14 }}>
-          <button className="btn primary big" onClick={scrollToQuickstart}>
-            ⚡ 60 Saniyede Ajanına Bağla (MCP)
+          <button className="btn primary big" onClick={() => scrollToQuickstart()}>
+            ⚡ Hemen Ajanına Bağla (MCP)
           </button>
           <button className="btn ghost big" onClick={() => navigate("guide")}>
             📖 Kurulum Rehberi
@@ -116,16 +117,21 @@ export function Landing() {
           </div>
         </div>
 
-        {/* Crisp Brand Logos Grid */}
+        {/* Yatay Formatlı Ajan Rozetleri */}
         <div style={{ marginTop: 44 }}>
           <p className="muted small" style={{ marginBottom: 16, letterSpacing: "0.05em", textTransform: "uppercase", fontWeight: 700 }}>
             Tüm Popüler AI Geliştirme Araçlarıyla Doğrudan Entegre
           </p>
-          <div className="landing-logos" style={{ justifyContent: "center", gap: 28 }}>
+          <div className="landing-logos-bar">
             {AGENT_REGISTRY.filter((a) => a.logoFile).map((a) => (
-              <div key={a.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-                <img src={a.logoFile} alt={a.name} title={a.name} style={{ width: 36, height: 36 }} loading="lazy" />
-                <span className="muted small" style={{ fontSize: 12, fontWeight: 600 }}>{a.name}</span>
+              <div
+                key={a.id}
+                className="agent-pill-badge"
+                onClick={() => scrollToQuickstart(a.id)}
+                title={`${a.name} için kuruluma git`}
+              >
+                <img src={a.logoFile} alt={a.name} style={{ width: 22, height: 22 }} loading="lazy" />
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{a.name}</span>
               </div>
             ))}
           </div>
@@ -138,7 +144,7 @@ export function Landing() {
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 99, background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.35)", marginBottom: 10 }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ok)" }}>⚡ Sıfır Kurulum Zahmeti</span>
           </div>
-          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>Ajanını Seç, Tek Tıkla Bağla</h2>
+          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>Ajanını Seç, Hemen Bağla</h2>
           <p className="muted" style={{ fontSize: 15 }}>
             Önce MCP'yi bağlayın; ilk <code>/relay</code> komutunuzda ajan doğrudan işleri koşturmaya başlasın.
           </p>
@@ -436,8 +442,8 @@ export function Landing() {
           Geliştirme hızınızı katlayın, kontrolü ve kod kalitesini asla elden bırakmayın.
         </p>
         <div style={{ display: "flex", justifyContent: "center", gap: 14 }}>
-          <button className="btn primary big" onClick={scrollToQuickstart}>
-            ⚡ Ajanına Bağla (MCP)
+          <button className="btn primary big" onClick={() => scrollToQuickstart()}>
+            ⚡ Hemen Ajanına Bağla (MCP)
           </button>
           {!session && (
             <button className="btn ghost big" onClick={() => navigate("register")}>

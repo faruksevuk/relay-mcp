@@ -188,6 +188,34 @@ code {
 .hero-sub { color: var(--muted); font-size: 18px; max-width: 740px; line-height: 1.6; margin: 0 0 32px; }
 .hero-cta { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
 
+/* ---------- Horizontal Agent Pill Badges ---------- */
+.landing-logos-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.agent-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  cursor: pointer;
+  color: var(--text);
+  transition: all var(--t-fast) var(--ease);
+}
+.agent-pill-badge:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--accent-light);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px -4px rgba(99, 102, 241, 0.4);
+}
+
 /* ---------- Cards & Containers ---------- */
 .card {
   background: var(--card);
