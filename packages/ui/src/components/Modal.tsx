@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 
@@ -30,8 +30,6 @@ export function Modal({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  // createPortal: herhangi bir atadaki transform/backdrop-filter fixed
-  // konumlandirmayi hapsolmasin diye modal dogrudan body altina basilir
   return createPortal(
     <div
       className="overlay"
@@ -54,23 +52,30 @@ export function Modal({
 }
 
 export function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <button
-      className="btn small copy-btn"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-        } catch {
-          const ta = document.createElement("textarea");
-          ta.value = text;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          ta.remove();
-        }
-      }}
+      className={`btn small copy-btn${copied ? " ok-btn" : ""}`}
+      style={copied ? { background: "rgba(74, 222, 128, 0.2)", color: "#4ade80", borderColor: "#4ade80" } : {}}
+      onClick={copy}
     >
-      Kopyala
+      {copied ? "✓ Kopyalandı" : "Kopyala"}
     </button>
   );
 }

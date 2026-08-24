@@ -7,6 +7,7 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
   const [meta, setMeta] = useState<Meta | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -18,25 +19,50 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
     e.preventDefault();
     setBusy(true);
     setErr(null);
+
+    if (mode === "signup" && password !== passwordConfirm) {
+      setErr("Girdiğiniz şifreler birbiriyle uyuşmuyor.");
+      setBusy(false);
+      return;
+    }
+
     try {
       const endpoint = mode === "signup" ? "/api/auth/register" : "/api/auth/login";
       if (mode === "signup") {
-        await fetch(endpoint, {
+        const regRes = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json; charset=utf-8" },
           body: JSON.stringify({ email, password }),
-        }).then(async (r) => {
-          if (!r.ok && r.status !== 409) throw new Error(await r.text());
         });
+        if (!regRes.ok) {
+          const body = await regRes.text();
+          let msg = body;
+          try {
+            const parsed = JSON.parse(body);
+            if (parsed.error) msg = parsed.error;
+          } catch {}
+          throw new Error(msg);
+        }
       }
+
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ email, password }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.text();
+        let msg = body;
+        try {
+          const parsed = JSON.parse(body);
+          if (parsed.error) msg = parsed.error;
+        } catch {}
+        throw new Error(msg);
+      }
+
       localStorage.setItem("relay-session", JSON.stringify(await res.json()));
       onAuthed();
+
       // ?next= parametresi varsa oraya don, yoksa panoya
       const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
       const next = q.get("next");
@@ -66,9 +92,8 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
         </h1>
 
         {meta && !meta.authRequired && (
-          <div className="banner info">
-            Bu kurulumda auth kapalı (lokal mod). Yine de formu doldurabilirsin — sunucu
-            auth'u yapılandırmadıysa kayıt/giriş 503 döner.
+          <div className="banner info" style={{ fontSize: 12 }}>
+            💡 <strong>Not:</strong> Sunucuda <code>AUTH_REQUIRED=true</code> veya Supabase Service Role Key yapılandırılmadığında kayıt olma pasiftir. Vercel Environment Variables ayarlarınızı kontrol edin.
           </div>
         )}
         {err && <div className="error-banner">{err}</div>}
@@ -97,7 +122,30 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
               required
             />
           </label>
-          <button className="btn primary block big" disabled={busy || !email || password.length < 8}>
+
+          {mode === "signup" && (
+            <label className="field">
+              Şifre (Tekrar)
+              <input
+                type="password"
+                value={passwordConfirm}
+                onChange={(e) => setPasswordConfirm(e.target.value)}
+                placeholder="şifrenizi tekrar girin"
+                minLength={8}
+                required
+              />
+            </label>
+          )}
+
+          <button
+            className="btn primary block big"
+            disabled={
+              busy ||
+              !email ||
+              password.length < 8 ||
+              (mode === "signup" && passwordConfirm.length < 8)
+            }
+          >
             {busy ? "…" : mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
           </button>
         </form>

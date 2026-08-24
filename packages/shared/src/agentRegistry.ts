@@ -60,7 +60,7 @@ export const AGENT_REGISTRY: AgentDef[] = [
   },
   {
     id: "codex",
-    name: "Codex",
+    name: "ChatGPT",
     icon: "◉",
     logoFile: "/logos/codex.svg",
     mcpFormat: "toml",
