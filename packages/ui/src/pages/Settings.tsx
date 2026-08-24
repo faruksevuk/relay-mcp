@@ -8,6 +8,7 @@ import { CopyButton } from "../components/Modal";
 import { useT } from "../i18n";
 
 const toPosix = (p: string) => p.replace(/\\/g, "/");
+const NL = String.fromCharCode(10);
 
 function mcpConfigFor(agent: AgentDef, meta: Meta): string {
   const entry = `${toPosix(meta.serverRoot)}/packages/server/dist/index.js`;
@@ -133,7 +134,47 @@ export function Settings() {
             {agent.icon} {agent.name}
           </h3>
 
-          <h4>MCP bağlantısı</h4>
+          <h4>Kurulum Promptu (yapıştır → ajan kendisi kursun)</h4>
+          <p className="muted small">
+            Aşağıdaki promptu kopyalayıp yeni bir {agent.name} oturumuna yapıştır; config dosyasını
+            ajan kendisi düzenler. Hesap gerekmez.
+          </p>
+          {(() => {
+            const entry = `${toPosix(meta.serverRoot)}/packages/server/dist/index.js`;
+            const data = toPosix(meta.dataDir);
+            const NL2 = String.fromCharCode(10);
+            const jsonCfg = JSON.stringify(
+              {
+                mcpServers: {
+                  relay: { command: "node", args: [entry, "mcp", "--data", data] },
+                },
+              },
+              null,
+              2
+            );
+            const tomlCfg =
+              `[mcp_servers.relay]` + NL2 + `command = "node"` + NL2 + `args = ["${entry}", "mcp", "--data", "${data}"]`;
+            const cfg = agent.mcpFormat === "toml" ? tomlCfg : jsonCfg;
+            const prompt =
+              `Aşağıdaki MCP sunucusunu ${agent.name} kurulumuma ekle ve overview aracıyla çalıştığını doğrula.` +
+              NL2 +
+              NL2 +
+              "Config:" +
+              NL2 +
+              cfg;
+            return (
+              <>
+                <pre>
+                  <code>{prompt}</code>
+                </pre>
+                <div className="row end">
+                  <CopyButton text={prompt} />
+                </div>
+              </>
+            );
+          })()}
+
+          <h4 style={{ marginTop: 18 }}>MCP bağlantısı</h4>
           <p className="muted small mono">{agent.mcpConfigPath}</p>
           <pre>
             <code>{mcpConfigFor(agent, meta)}</code>

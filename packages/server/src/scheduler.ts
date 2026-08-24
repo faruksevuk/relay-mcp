@@ -1,12 +1,9 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { AgentDef } from "@relay/shared";
+import type { AgentDef, IStore, Project } from "@relay/shared";
 import { AGENT_REGISTRY } from "@relay/shared";
-import type { Store } from "./store.js";
 import type { ConfigStore } from "./config.js";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function agentById(id: string): AgentDef | undefined {
   return AGENT_REGISTRY.find((a) => a.id === id);
@@ -31,7 +28,7 @@ export class Scheduler {
   private debounceTimer?: NodeJS.Timeout;
 
   /** feedback tetikleyici: yeni gorev dustugunde kisa gecikmeyle dongu baslatir */
-  requestRun(reason = "trigger") {
+  requestRun(_reason = "trigger") {
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       void this.runCycle();
@@ -39,7 +36,7 @@ export class Scheduler {
   }
 
   constructor(
-    private store: Store,
+    private store: IStore,
     private config: ConfigStore
   ) {}
 
@@ -52,6 +49,7 @@ export class Scheduler {
 
   stop() {
     if (this.timer) clearInterval(this.timer);
+    if (this.debounceTimer) clearTimeout(this.debounceTimer);
   }
 
   private async tick() {
@@ -64,7 +62,6 @@ export class Scheduler {
       // ayni dakikada iki kez tetiklemeyi engelle
       const key = `${s.id}-${now.toISOString().slice(0, 16)}`;
       if (this.fired.has(key)) continue;
-      (this as unknown as { fired: Set<string> }).fired ??= new Set<string>();
       this.fired.add(key);
       console.log(`[schedule] tetiklendi: "${s.raw}"`);
       await this.runCycle(s.role ?? undefined);
@@ -93,34 +90,50 @@ export class Scheduler {
       const plannerRole = roles.planner;
       const applyRole = roles.apply;
 
-      const projects = this.store.listProjects();
-      const jobs: { project: ReturnType<Store["listProjects"]>[number]; mode: "planner" | "apply" }[] = [];
+      const projects = await this.store.listProjects();
+      const jobs: { project: Project; mode: "planner" | "apply"; lockToken?: string }[] = [];
 
       for (const p of projects) {
-        const newTasks = this.store.listTasks({ projectId: p.id, status: "new" }).length;
-        const rejected = this.store.listPlans({ projectId: p.id, status: "rejected" }).length;
-        const approved = this.store.listPlans({ projectId: p.id, status: "approved" }).length;
+        if (!p.repoPath || !fs.existsSync(p.repoPath)) continue;
+        const newTasks = (await this.store.listTasks({ projectId: p.id, status: "new" })).length;
+        const rejected = (await this.store.listPlans({ projectId: p.id, status: "rejected" })).length;
+        const approved = (await this.store.listPlans({ projectId: p.id, status: "approved" })).length;
         const kbEmpty = this.kbIsEmpty(p.repoPath);
-        if (!p.repoPath) continue;
-        if (newTasks > 0 || rejected > 0 || (kbEmpty && newTasks > 0)) {
+
+        const shouldPlan = newTasks > 0 || rejected > 0 || (kbEmpty && newTasks > 0);
+        const shouldApply = approved > 0;
+
+        if (roleFilter === "planner" && shouldPlan) {
           jobs.push({ project: p, mode: "planner" });
-        } else if (approved > 0) {
+        } else if (roleFilter === "apply" && shouldApply) {
           jobs.push({ project: p, mode: "apply" });
+        } else if (!roleFilter) {
+          if (shouldPlan) {
+            jobs.push({ project: p, mode: "planner" });
+          } else if (shouldApply) {
+            jobs.push({ project: p, mode: "apply" });
+          }
         }
       }
 
       if (jobs.length === 0) return;
 
       const spawned: Promise<void>[] = [];
+      const acquiredJobs: { project: Project; lockToken: string }[] = [];
+
       for (const job of jobs) {
-        const lock = this.store.acquireLock(job.project.id);
-        if ("busy" in lock) continue;
+        const lock = await this.store.acquireLock(job.project.id);
+        if ("busy" in lock || !("token" in lock)) continue;
+        job.lockToken = lock.token;
+        acquiredJobs.push({ project: job.project, lockToken: lock.token });
+
         const role = job.mode === "planner" ? plannerRole : applyRole;
         const agentId = role?.agentId ?? "claude-code";
         const def = agentById(agentId) ?? AGENT_REGISTRY[0];
-        const extraArgs = role?.extraArgs ?? [];
+        const extraArgs = (role?.extraArgs ?? []).filter((arg) => typeof arg === "string" && !arg.includes("\n"));
         const prompt = workerPrompt(job.project.name, job.project.id, job.project.repoPath);
         const args = [...(def.headless?.args ?? []), ...extraArgs, prompt];
+
         spawned.push(
           new Promise<void>((resolve) => {
             console.log(`[spawn] ${job.project.name} (${job.mode}) -> ${def.headless?.bin ?? agentId}`);
@@ -135,11 +148,8 @@ export class Scheduler {
         );
       }
       await Promise.all(spawned);
-      for (const j of jobs) {
-        // kilitleri serbest birak (TTL de var)
-        const p = this.store.listProjects().find((x) => x.id === j.project.id);
-        const lock = (p as unknown as { lock?: { token: string } } | undefined)?.lock;
-        if (lock) this.store.releaseLock(j.project.id, lock.token);
+      for (const j of acquiredJobs) {
+        await this.store.releaseLock(j.project.id, j.lockToken);
       }
     } finally {
       this.running = false;

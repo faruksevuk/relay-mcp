@@ -221,3 +221,17 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 **Karar:** acquireLock(projectId,TTL=90dk) token doner; next_action kilitli projeleri atlar; lock uzerinden ikinci /relay bos kalir. TTL coken workerin kilidini otomatik dusurur.
 
 **Gerekce:** Task seviyesi status etiketleri apply tarafini zaten korur ama planlama asamasinda iki taze agent ayni goreve girebilir; proje granular kilit kullanici kuralini birebir kodlar.
+
+---
+
+# v0.9 - Supabase / Postgres Entegrasyonu + Guvenlik ve Tip Sertlestirmesi
+
+## D-022 - Asenkron IStore Arayuzu ve Store / PgStore Birebir Uyumu
+
+**Karar:** `Store` (JSON dosyasi) ve `PgStore` (Supabase / Postgres), `@relay/shared` icindeki tekil ve asenkron `IStore` arayuzunu implement eder. Tum `http.ts`, `mcp.ts` ve `scheduler.ts` cagrilari `await` ile calisir.
+
+**Gerekce:** `STORE=db` secildiginde tum REST API, MCP stdio/HTTP ve scheduler rotalari hicbir degisiklik gerekmeden sorunsuz calisir. `project.lock` Zod semasina eklenerek dosya yuklemesinde kilit bilgisinin silinmesi onlendi.
+
+## D-023 - HTTP MCP ve REST Guvenlik Sertlestirmesi
+
+**Karar:** `POST /mcp` rotasina `authRequired=true` durumunda Bearer token / PAT (`rk_...`) zorunlulugu eklendi. `/api/hooks/:slug` genel webhook'u `HOOK_SECRET` yoksa fail-closed calisir. IP tabanli rate-limit Map'leri periyodik TTL temizleyicisi ile bellek sizintisina karsi korumaya alindi. Supabase veritabanina `0003_security_and_rls.sql` ile RLS politikalari uygulandi.

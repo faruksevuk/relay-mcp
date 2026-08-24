@@ -2,6 +2,12 @@ import { z } from "zod";
 
 // ---------- Project ----------
 
+export const LockSchema = z.object({
+  token: z.string(),
+  expiresAt: z.number(),
+});
+export type Lock = z.infer<typeof LockSchema>;
+
 export const ProjectSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -10,6 +16,8 @@ export const ProjectSchema = z.object({
   portalSlug: z.string().optional(),
   portalEnabled: z.boolean().optional(),
   portalWelcome: z.string().optional(),
+  ownerId: z.string().optional(),
+  lock: LockSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -26,6 +34,14 @@ export const AuditEntry = z.object({
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
 
+export const ApiKeyEntry = z.object({
+  id: z.string(),
+  label: z.string(),
+  key: z.string().optional(),
+  createdAt: z.string(),
+});
+export type ApiKeyEntry = z.infer<typeof ApiKeyEntry>;
+
 export const CreateProjectInput = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
@@ -38,6 +54,7 @@ export const UpdateProjectInput = z.object({
   description: z.string().optional(),
   repoPath: z.string().optional(),
 });
+export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
 // ---------- Task (ham feedback / istek) ----------
 
@@ -62,6 +79,7 @@ export const TaskSchema = z.object({
   status: TaskStatus,
   analysis: z.string().optional(),
   attachments: z.array(AttachmentMeta).optional(),
+  ownerId: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -92,6 +110,7 @@ export const UpdateTaskInput = z.object({
   body: z.string().optional(),
   status: TaskStatus.optional(),
 });
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
 export const TASK_LABELS: Record<TaskStatus, string> = {
   new: "Yeni",
@@ -168,6 +187,7 @@ export const PlanSchema = z.object({
   status: PlanStatus,
   rejectionReason: z.string().optional(),
   result: TaskResultSchema.optional(),
+  ownerId: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -179,11 +199,13 @@ export const UpdatePlanInput = z.object({
   sections: z.array(SectionSchema).min(1).optional(),
   affectedFiles: z.array(z.string()).optional(),
 });
+export type UpdatePlanInput = z.infer<typeof UpdatePlanInput>;
 
 export const TransitionInput = z.object({
   to: PlanStatus,
   reason: z.string().optional(),
 });
+export type TransitionInput = z.infer<typeof TransitionInput>;
 
 export const PLAN_TRANSITIONS: Record<PlanStatus, PlanStatus[]> = {
   draft: ["approved", "rejected"],
@@ -198,4 +220,72 @@ export function canTransition(from: PlanStatus, to: PlanStatus): boolean {
   return (PLAN_TRANSITIONS[from] ?? []).includes(to);
 }
 
+export interface IStore {
+  readonly dataDir: string;
+  onTaskCreated?: (task: { id: string; projectId: string }) => void;
+  listProjects(): Promise<Project[]>;
+  getProject(id: string): Promise<Project | undefined>;
+  createProject(input: CreateProjectInput): Promise<Project>;
+  updateProject(id: string, patch: UpdateProjectInput): Promise<Project>;
+  deleteProject(id: string): Promise<boolean>;
+
+  listTasks(filter?: { projectId?: string; status?: TaskStatus }): Promise<Task[]>;
+  getTask(id: string): Promise<Task | undefined>;
+  createTask(input: CreateTaskInput): Promise<Task>;
+  updateTask(id: string, patch: z.infer<typeof UpdateTaskInput>): Promise<Task>;
+  deleteTask(id: string): Promise<boolean>;
+  setAnalysis(taskId: string, analysis: string): Promise<Task>;
+
+  listPlans(filter?: { projectId?: string; status?: PlanStatus }): Promise<Plan[]>;
+  getPlan(id: string): Promise<Plan | undefined>;
+  createPlan(input: PlanInput): Promise<Plan>;
+  updatePlan(id: string, patch: z.infer<typeof UpdatePlanInput>): Promise<Plan>;
+  transitionPlan(id: string, to: PlanStatus, reason?: string): Promise<Plan>;
+  claimTask(id: string): Promise<{ plan: Plan; task: Task; project: Project }>;
+  reportResult(
+    id: string,
+    result: { outcome: "done" | "failed"; summary: string; changedFiles: string[]; testsRun: string[] }
+  ): Promise<Plan>;
+  deletePlan(id: string): Promise<boolean>;
+
+  listApiKeys(): Promise<Array<{ id: string; label: string; createdAt: string }>>;
+  createApiKey(label: string): Promise<{ id: string; label: string; key: string; createdAt: string }>;
+  deleteApiKey(id: string): Promise<boolean>;
+  findByApiKey(key: string): Promise<{ id: string; label: string } | null>;
+
+  listAudit(limit?: number): Promise<AuditEntry[]>;
+  setPortal(projectId: string, enabled: boolean): Promise<Project | undefined>;
+  findProjectBySlug(slug: string): Promise<Project | undefined>;
+  createPortalTask(slug: string, input: { title: string; detail: string; email?: string }): Promise<Task>;
+
+  addAttachment(
+    taskId: string,
+    input: { name: string; mime: string; dataBase64: string }
+  ): Promise<AttachmentMeta & { absPath: string }>;
+  removeAttachment(taskId: string, attId: string): Promise<Task | undefined>;
+  getAttachmentFile(taskId: string, attId: string): Promise<{ absPath: string; mime: string }>;
+
+  acquireLock(projectId: string, minutes?: number): Promise<{ token: string } | { busy: true; until?: string }>;
+  releaseLock(projectId: string, token: string): Promise<boolean>;
+
+  kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>>;
+  kbRead(projectId: string, key: string): Promise<string | null>;
+  kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }>;
+
+  overview(projectId?: string): Promise<Array<{
+    projectId: string;
+    name: string;
+    repoPath: string;
+    newTasks: number;
+    draftPlans: number;
+    rejectedPlans: number;
+    approvedPlans: number;
+    inProgressPlans: number;
+    donePlans: number;
+    failedPlans: number;
+  }>>;
+  nextAction(projectId?: string): Promise<Record<string, unknown>>;
+}
+
 export * from "./agentRegistry.js";
+export * from "./database.types.js";

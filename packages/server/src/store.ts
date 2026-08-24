@@ -9,6 +9,12 @@ import {
   PlanStatus,
   TaskStatus,
   canTransition,
+  type IStore,
+  type Project,
+  type Task,
+  type Plan,
+  type AuditEntry,
+  type AttachmentMeta,
 } from "@relay/shared";
 
 export class StoreError extends Error {
@@ -25,7 +31,29 @@ const DbSchema = z.object({
   projects: z.array(ProjectSchema),
   tasks: z.array(TaskSchema),
   plans: z.array(PlanSchema),
-  audit: z.array(z.object({id:z.string(),ts:z.string(),actor:z.string(),action:z.string(),entity:z.string(),entityId:z.string().optional(),summary:z.string()})).default([]),
+  audit: z
+    .array(
+      z.object({
+        id: z.string(),
+        ts: z.string(),
+        actor: z.enum(["human", "agent", "system"]),
+        action: z.string(),
+        entity: z.enum(["project", "task", "plan"]),
+        entityId: z.string().optional(),
+        summary: z.string(),
+      })
+    )
+    .default([]),
+  apiKeys: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        key: z.string(),
+        createdAt: z.string(),
+      })
+    )
+    .default([]),
 });
 
 type DbShape = z.infer<typeof DbSchema>;
@@ -123,10 +151,10 @@ function migrateV1(raw: any): unknown {
       updatedAt: p.updatedAt ?? ts,
     };
   });
-  return { projects, tasks, plans };
+  return { projects, tasks, plans, audit: [], apiKeys: [] };
 }
 
-export class Store {
+export class Store implements IStore {
   onTaskCreated?: (task: { id: string; projectId: string }) => void;
   readonly dbPath: string;
   readonly dataDir: string;
@@ -162,11 +190,11 @@ export class Store {
   }
 
   private load(): DbShape {
-    if (!fs.existsSync(this.dbPath)) return { projects: [], tasks: [], plans: [], audit: [] };
+    if (!fs.existsSync(this.dbPath)) return { projects: [], tasks: [], plans: [], audit: [], apiKeys: [] };
     let raw: any;
     try {
       raw = JSON.parse(fs.readFileSync(this.dbPath, "utf8"));
-    } catch (err) {
+    } catch {
       throw new StoreError(`Depo dosyasi okunamadi/bozuk JSON: ${this.dbPath}`, 500);
     }
     // v0.1 -> v0.2 migrasyon
@@ -189,26 +217,26 @@ export class Store {
 
   // ================= Projects =================
 
-  listProjects() {
+  async listProjects(): Promise<Project[]> {
     this.ensureFresh();
     return [...this.data.projects];
   }
 
-  getProject(id: string) {
+  async getProject(id: string): Promise<Project | undefined> {
     this.ensureFresh();
     return this.data.projects.find((p) => p.id === id);
   }
 
-  private requireProject(id: string) {
-    const p = this.getProject(id);
+  private requireProject(id: string): Project {
+    const p = this.data.projects.find((pr) => pr.id === id);
     if (!p) throw new StoreError(`Proje bulunamadi: ${id}`, 404);
     return p;
   }
 
-  createProject(input: CreateProjectInput) {
+  async createProject(input: CreateProjectInput): Promise<Project> {
     this.ensureFresh();
     const ts = nowIso();
-    const project = {
+    const project: Project = {
       id: randomUUID(),
       name: input.name.trim(),
       description: input.description ?? "",
@@ -222,7 +250,7 @@ export class Store {
     return project;
   }
 
-  updateProject(id: string, patch: UpdateProjectInput) {
+  async updateProject(id: string, patch: UpdateProjectInput): Promise<Project> {
     this.ensureFresh();
     const project = this.requireProject(id);
     if (patch.name !== undefined) project.name = patch.name.trim();
@@ -233,11 +261,10 @@ export class Store {
     return project;
   }
 
-  deleteProject(id: string): boolean {
+  async deleteProject(id: string): Promise<boolean> {
     this.ensureFresh();
     const idx = this.data.projects.findIndex((p) => p.id === id);
     if (idx === -1) throw new StoreError(`Proje bulunamadi: ${id}`, 404);
-    const name = this.data.projects[idx].name;
     this.data.projects.splice(idx, 1);
     const taskIds = new Set(this.data.tasks.filter((t) => t.projectId === id).map((t) => t.id));
     for (const tid of taskIds) this.purgeAttachments(tid);
@@ -249,7 +276,7 @@ export class Store {
 
   // ================= Tasks =================
 
-  listTasks(filter?: { projectId?: string; status?: TaskStatus }) {
+  async listTasks(filter?: { projectId?: string; status?: TaskStatus }): Promise<Task[]> {
     this.ensureFresh();
     let tasks = this.data.tasks;
     if (filter?.projectId) tasks = tasks.filter((t) => t.projectId === filter.projectId);
@@ -257,22 +284,22 @@ export class Store {
     return [...tasks];
   }
 
-  getTask(id: string) {
+  async getTask(id: string): Promise<Task | undefined> {
     this.ensureFresh();
     return this.data.tasks.find((t) => t.id === id);
   }
 
-  private requireTask(id: string) {
-    const t = this.getTask(id);
+  private requireTask(id: string): Task {
+    const t = this.data.tasks.find((tk) => tk.id === id);
     if (!t) throw new StoreError(`Gorev bulunamadi: ${id}`, 404);
     return t;
   }
 
-  createTask(input: CreateTaskInput) {
+  async createTask(input: CreateTaskInput): Promise<Task> {
     this.ensureFresh();
     this.requireProject(input.projectId);
     const ts = nowIso();
-    const task = {
+    const task: Task = {
       id: randomUUID(),
       projectId: input.projectId,
       title: input.title.trim(),
@@ -285,11 +312,11 @@ export class Store {
     this.data.tasks.push(task);
     this.log("human", "task.created", "task", task.id, task.title);
     this.save();
-    if (this.onTaskCreated) this.onTaskCreated(task);
+    if (this.onTaskCreated) this.onTaskCreated({ id: task.id, projectId: task.projectId });
     return task;
   }
 
-  updateTask(id: string, patch: UpdateTaskInput) {
+  async updateTask(id: string, patch: UpdateTaskInput): Promise<Task> {
     this.ensureFresh();
     const task = this.requireTask(id);
     if (patch.title !== undefined) task.title = patch.title.trim();
@@ -300,7 +327,7 @@ export class Store {
     return task;
   }
 
-  deleteTask(id: string): boolean {
+  async deleteTask(id: string): Promise<boolean> {
     this.ensureFresh();
     const idx = this.data.tasks.findIndex((t) => t.id === id);
     if (idx === -1) throw new StoreError(`Gorev bulunamadi: ${id}`, 404);
@@ -313,7 +340,7 @@ export class Store {
 
   // ================= Plans =================
 
-  listPlans(filter?: { projectId?: string; status?: PlanStatus }) {
+  async listPlans(filter?: { projectId?: string; status?: PlanStatus }): Promise<Plan[]> {
     this.ensureFresh();
     let plans = this.data.plans;
     if (filter?.projectId) plans = plans.filter((p) => p.projectId === filter.projectId);
@@ -321,18 +348,18 @@ export class Store {
     return [...plans].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  getPlan(id: string) {
+  async getPlan(id: string): Promise<Plan | undefined> {
     this.ensureFresh();
     return this.data.plans.find((p) => p.id === id);
   }
 
-  private requirePlan(id: string) {
-    const p = this.getPlan(id);
+  private requirePlan(id: string): Plan {
+    const p = this.data.plans.find((pl) => pl.id === id);
     if (!p) throw new StoreError(`Plan bulunamadi: ${id}`, 404);
     return p;
   }
 
-  createPlan(input: CreatePlanInput) {
+  async createPlan(input: CreatePlanInput): Promise<Plan> {
     this.ensureFresh();
     const task = this.requireTask(input.taskId);
     const project = this.requireProject(task.projectId);
@@ -359,7 +386,7 @@ export class Store {
       dup.updatedAt = ts;
       mergedTaskIds.push(dup.id);
     }
-    const plan = {
+    const plan: Plan = {
       id: randomUUID(),
       taskId: task.id,
       projectId: project.id,
@@ -383,7 +410,7 @@ export class Store {
     return plan;
   }
 
-  updatePlan(id: string, patch: UpdatePlanInput) {
+  async updatePlan(id: string, patch: UpdatePlanInput): Promise<Plan> {
     this.ensureFresh();
     const plan = this.requirePlan(id);
     if (plan.status !== "draft" && plan.status !== "rejected") {
@@ -400,7 +427,7 @@ export class Store {
     return plan;
   }
 
-  transitionPlan(id: string, to: PlanStatus, reason?: string) {
+  async transitionPlan(id: string, to: PlanStatus, reason?: string): Promise<Plan> {
     this.ensureFresh();
     const plan = this.requirePlan(id);
     if (!canTransition(plan.status, to)) {
@@ -421,7 +448,7 @@ export class Store {
     return plan;
   }
 
-  claimTask(id: string) {
+  async claimTask(id: string): Promise<{ plan: Plan; task: Task; project: Project }> {
     this.ensureFresh();
     const plan = this.requirePlan(id);
     if (plan.status !== "approved") {
@@ -437,7 +464,10 @@ export class Store {
     return { plan, task, project };
   }
 
-  reportResult(id: string, result: { outcome: "done" | "failed"; summary: string; changedFiles: string[]; testsRun: string[] }) {
+  async reportResult(
+    id: string,
+    result: { outcome: "done" | "failed"; summary: string; changedFiles: string[]; testsRun: string[] }
+  ): Promise<Plan> {
     this.ensureFresh();
     const plan = this.requirePlan(id);
     if (plan.status !== "in_progress") {
@@ -446,7 +476,13 @@ export class Store {
       );
     }
     plan.result = result;
-    this.log(result.outcome === "done" ? "agent" : "system", `plan.${result.outcome}`, "plan", plan.id, `${plan.title}: ${result.summary.slice(0, 120)}`);
+    this.log(
+      result.outcome === "done" ? "agent" : "system",
+      `plan.${result.outcome}`,
+      "plan",
+      plan.id,
+      `${plan.title}: ${result.summary.slice(0, 120)}`
+    );
     plan.status = result.outcome === "done" ? "done" : "failed";
     plan.updatedAt = nowIso();
     if (result.outcome === "done") {
@@ -458,7 +494,7 @@ export class Store {
     return plan;
   }
 
-  deletePlan(id: string): boolean {
+  async deletePlan(id: string): Promise<boolean> {
     this.ensureFresh();
     const idx = this.data.plans.findIndex((p) => p.id === id);
     if (idx === -1) throw new StoreError(`Plan bulunamadi: ${id}`, 404);
@@ -468,8 +504,51 @@ export class Store {
   }
 
   // ================= Audit + Portal =================
+  // ================= Personal Access Tokens (rk_...) =================
+  async listApiKeys(): Promise<Array<{ id: string; label: string; createdAt: string }>> {
+    this.ensureFresh();
+    return this.data.apiKeys.map(({ id, label, createdAt }) => ({ id, label, createdAt }));
+  }
 
-  private log(actor: "human" | "agent" | "system", action: string, entity: "project" | "task" | "plan", entityId: string, summary: string) {
+  async createApiKey(label: string): Promise<{ id: string; label: string; key: string; createdAt: string }> {
+    this.ensureFresh();
+    const key = `rk_${randomUUID().replace(/-/g, "")}`;
+    const entry = { id: randomUUID(), label: label.trim() || "anahtar", key, createdAt: nowIso() };
+    this.data.apiKeys.push(entry);
+    this.save();
+    return entry;
+  }
+
+  async deleteApiKey(id: string): Promise<boolean> {
+    this.ensureFresh();
+    this.data.apiKeys = this.data.apiKeys.filter((k) => k.id !== id);
+    this.save();
+    return true;
+  }
+
+  async findByApiKey(key: string): Promise<{ id: string; label: string } | null> {
+    this.ensureFresh();
+    const found = this.data.apiKeys.find((k) => k.key === key);
+    return found ? { id: found.id, label: found.label } : null;
+  }
+
+  /** Planlama paketleri icin kisaltilmis KB icerigi (token ekonomisi) */
+  private async kbPackFor(projectId: string) {
+    const cap = (v: string | null | undefined, n: number) => (v ? v.slice(0, n) : undefined);
+    return {
+      overview: cap(await this.kbRead(projectId, "overview"), 2000),
+      stack: cap(await this.kbRead(projectId, "stack"), 1500),
+      structure: cap(await this.kbRead(projectId, "structure"), 2500),
+    };
+  }
+
+  private log(
+    actor: "human" | "agent" | "system",
+    action: string,
+    entity: "project" | "task" | "plan",
+    entityId: string,
+    summary: string
+  ) {
     this.data.audit.unshift({
       id: randomUUID(),
       ts: nowIso(),
@@ -482,12 +561,12 @@ export class Store {
     if (this.data.audit.length > 500) this.data.audit.length = 500;
   }
 
-  listAudit(limit = 50) {
+  async listAudit(limit = 50): Promise<AuditEntry[]> {
     this.ensureFresh();
     return this.data.audit.slice(0, limit);
   }
 
-  setPortal(projectId: string, enabled: boolean) {
+  async setPortal(projectId: string, enabled: boolean): Promise<Project | undefined> {
     this.ensureFresh();
     const project = this.requireProject(projectId);
     project.portalEnabled = enabled;
@@ -499,16 +578,16 @@ export class Store {
     return project;
   }
 
-  findProjectBySlug(slug: string) {
+  async findProjectBySlug(slug: string): Promise<Project | undefined> {
     this.ensureFresh();
     return this.data.projects.find((p) => p.portalSlug === slug && p.portalEnabled);
   }
 
   /** Herkese acik portal feedback'i — rate limit HTTP katmaninda */
-  createPortalTask(slug: string, input: { title: string; detail: string; email?: string }) {
-    const project = this.findProjectBySlug(slug);
+  async createPortalTask(slug: string, input: { title: string; detail: string; email?: string }): Promise<Task> {
+    const project = await this.findProjectBySlug(slug);
     if (!project) throw new StoreError("Portal bulunamadi veya kapali", 404);
-    const task = this.createTask({
+    const task = await this.createTask({
       projectId: project.id,
       title: input.title.trim(),
       body: [input.detail, input.email ? `iletisim: ${input.email}` : ""].filter(Boolean).join("\n"),
@@ -525,32 +604,30 @@ export class Store {
     return path.join(this.dataDir, "attachments", taskId);
   }
 
-  addAttachment(
+  async addAttachment(
     taskId: string,
     input: { name: string; mime: string; dataBase64: string }
-  ) {
+  ): Promise<AttachmentMeta & { absPath: string }> {
     this.ensureFresh();
     const task = this.requireTask(taskId);
     const buf = Buffer.from(input.dataBase64, "base64");
     if (buf.length === 0) throw new StoreError("Bos ek");
     if (buf.length > 5 * 1024 * 1024) throw new StoreError("Dosya 5MB siniri asiyor");
-    const total =
-      (task.attachments ?? []).reduce((s, a) => s + a.size, 0) + buf.length;
-    if (total > 20 * 1024 * 1024)
-      throw new StoreError("Gorev basina ek toplami 20MB siniri asiyor");
+    const total = (task.attachments ?? []).reduce((s, a) => s + a.size, 0) + buf.length;
+    if (total > 20 * 1024 * 1024) throw new StoreError("Gorev basina ek toplami 20MB siniri asiyor");
     const safe = input.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "dosya";
     const id = randomUUID();
     const dir = this.attachmentsDir(taskId);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${id}-${safe}`), buf);
-    const meta = { id, name: safe, mime: input.mime || "application/octet-stream", size: buf.length };
+    const meta: AttachmentMeta = { id, name: safe, mime: input.mime || "application/octet-stream", size: buf.length };
     task.attachments = [...(task.attachments ?? []), meta];
     task.updatedAt = nowIso();
     this.save();
     return { ...meta, absPath: path.join(dir, `${id}-${safe}`) };
   }
 
-  removeAttachment(taskId: string, attId: string) {
+  async removeAttachment(taskId: string, attId: string): Promise<Task | undefined> {
     this.ensureFresh();
     const task = this.requireTask(taskId);
     const att = (task.attachments ?? []).find((a) => a.id === attId);
@@ -566,7 +643,7 @@ export class Store {
     return task;
   }
 
-  getAttachmentFile(taskId: string, attId: string): { absPath: string; mime: string } {
+  async getAttachmentFile(taskId: string, attId: string): Promise<{ absPath: string; mime: string }> {
     this.ensureFresh();
     const task = this.requireTask(taskId);
     const att = (task.attachments ?? []).find((a) => a.id === attId);
@@ -577,7 +654,7 @@ export class Store {
     return { absPath: path.join(dir, file), mime: att.mime };
   }
 
-  setAnalysis(taskId: string, analysis: string) {
+  async setAnalysis(taskId: string, analysis: string): Promise<Task> {
     this.ensureFresh();
     const task = this.requireTask(taskId);
     task.analysis = analysis.trim() || undefined;
@@ -594,16 +671,16 @@ export class Store {
 
   // ================= Proje kilidi (paralel /relay guvenligi) =================
 
-  acquireLock(projectId: string, minutes = 90): { token: string } | { busy: true; until?: string } {
+  async acquireLock(projectId: string, minutes = 90): Promise<{ token: string } | { busy: true; until?: string }> {
     this.ensureFresh();
     const project = this.requireProject(projectId);
     const now = Date.now();
-    const lock = (project as unknown as { lock?: { token: string; expiresAt: number } }).lock;
+    const lock = project.lock;
     if (lock && lock.expiresAt > now) {
       return { busy: true, until: new Date(lock.expiresAt).toISOString() };
     }
     const token = randomUUID();
-    (project as unknown as { lock: { token: string; expiresAt: number } }).lock = {
+    project.lock = {
       token,
       expiresAt: now + minutes * 60_000,
     };
@@ -612,35 +689,39 @@ export class Store {
     return { token };
   }
 
-  releaseLock(projectId: string, token: string): boolean {
+  async releaseLock(projectId: string, token: string): Promise<boolean> {
     this.ensureFresh();
     const project = this.requireProject(projectId);
-    const p = project as unknown as { lock?: { token: string; expiresAt: number } };
-    if (!p.lock || p.lock.token !== token) return false;
-    delete p.lock;
+    if (!project.lock || project.lock.token !== token) return false;
+    delete project.lock;
     project.updatedAt = nowIso();
     this.save();
     return true;
   }
 
   private isLocked(projectId: string): boolean {
-    const project = this.getProject(projectId);
-    const lock = project ? (project as unknown as { lock?: { expiresAt: number } }).lock : undefined;
+    const project = this.data.projects.find((p) => p.id === projectId);
+    const lock = project?.lock;
     return !!lock && lock.expiresAt > Date.now();
   }
 
   // ================= Proje Bilgi Tabani (.relay/kb) =================
 
-  kbList(projectId: string): { key: string; exists: boolean; updatedAt?: string; content?: string }[] {
+  async kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>> {
     const project = this.requireProject(projectId);
     if (!project.repoPath) throw new StoreError("Projenin repo yolu tanimli degil; KB kullanilamaz");
     const dir = path.join(project.repoPath, ".relay", "kb");
     const out: { key: string; exists: boolean; updatedAt?: string; content?: string }[] = [];
-    for (const key of ["overview","stack","structure","screens","flows","conventions","glossary"]) {
+    for (const key of ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"]) {
       const file = path.join(dir, `${key}.md`);
       if (fs.existsSync(file)) {
         const st = fs.statSync(file);
-        out.push({ key, exists: true, updatedAt: st.mtime.toISOString(), content: fs.readFileSync(file, "utf8").slice(0, 50000) });
+        out.push({
+          key,
+          exists: true,
+          updatedAt: st.mtime.toISOString(),
+          content: fs.readFileSync(file, "utf8").slice(0, 50000),
+        });
       } else {
         out.push({ key, exists: false });
       }
@@ -648,17 +729,17 @@ export class Store {
     return out;
   }
 
-  kbRead(projectId: string, key: string): string | null {
+  async kbRead(projectId: string, key: string): Promise<string | null> {
     const project = this.requireProject(projectId);
     if (!project.repoPath) return null;
     const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   }
 
-  kbWrite(projectId: string, key: string, content: string) {
+  async kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }> {
     const project = this.requireProject(projectId);
     if (!project.repoPath) throw new StoreError("repoPath tanimsiz; KB yazilamaz");
-    const allowed = ["overview","stack","structure","screens","flows","conventions","glossary"];
+    const allowed = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     if (!allowed.includes(key)) throw new StoreError(`Gecersiz KB anahtari: ${key}`);
     const dir = path.join(project.repoPath, ".relay", "kb");
     fs.mkdirSync(dir, { recursive: true });
@@ -671,7 +752,18 @@ export class Store {
   // ================= Orkestrasyon =================
 
   /** Proje basina kompakt sayilar — orchestrator context'in şişmemesi için içerik yüklemez. */
-  overview(projectId?: string) {
+  async overview(projectId?: string): Promise<Array<{
+    projectId: string;
+    name: string;
+    repoPath: string;
+    newTasks: number;
+    draftPlans: number;
+    rejectedPlans: number;
+    approvedPlans: number;
+    inProgressPlans: number;
+    donePlans: number;
+    failedPlans: number;
+  }>> {
     this.ensureFresh();
     return this.data.projects
       .filter((p) => !projectId || p.id === projectId)
@@ -698,12 +790,14 @@ export class Store {
    * Sunucu tarafindan önceliklendirilmis TEK iş paketi döner.
    * Ajan context ekonomisi için bu aracı döngüde kullanır: continue -> apply -> replan -> plan.
    */
-  nextAction(projectId?: string): Record<string, unknown> {
+  async nextAction(projectId?: string): Promise<Record<string, unknown>> {
     this.ensureFresh();
     const inScope = (id: string) => !projectId || id === projectId;
 
     // 1) Yarım kalan is: once tamamlansin
-    const busy = this.data.plans.find((p) => p.status === "in_progress" && inScope(p.projectId) && !this.isLocked(p.projectId));
+    const busy = this.data.plans.find(
+      (p) => p.status === "in_progress" && inScope(p.projectId) && !this.isLocked(p.projectId)
+    );
     if (busy) {
       return {
         action: "continue_work",
@@ -731,7 +825,6 @@ export class Store {
     }
 
     // 3) Reddedilen/başarısız plan: sebebini okuyup supersedes ile yeni taslak uret.
-    //    Bir kez ustlenilen (superseded) plan, zincir ilerledigi icin acik is degildir.
     const reworkable = this.data.plans
       .filter(
         (p) =>
@@ -827,8 +920,15 @@ export class Store {
           (kbDir ? `ONCE BAGLAM: ${kbDir}\\overview.md ve structure.md varsa Read ile oku. ` : "") +
           "Gorsel ekleri varsa mutlak yollardan Read ile incele. " +
           "DOGURLAMA SOZLESMESI: affectedFiles'taki her dosyayi submit_plan'dan once Read et; sembolleri kodda teyit et; KB eksik/yanlissa kendi incele ve bulgunu kb_put ile yaz; plana zorunlu 'Doğrulama' bolumu ekle (hangi dosyalar okundu). 'KB'de yok' != 'kodda yok'.",
-        task: { ...fresh, attachments: (fresh.attachments ?? []).map((a) => ({ ...a, absPath: this.attachmentAbsPath(fresh.id, a.id) })) },
+        task: {
+          ...fresh,
+          attachments: (fresh.attachments ?? []).map((a) => ({
+            ...a,
+            absPath: this.attachmentAbsPath(fresh.id, a.id),
+          })),
+        },
         project,
+        context: await this.kbPackFor(fresh.projectId),
         relatedContext: { tasks: relatedTasks, recentPlans },
       };
     }

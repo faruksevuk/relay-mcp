@@ -1,9 +1,9 @@
-## v0.9 — Supabase calisma zamani hazir + UI duzeltmeleri (2026-08-23)
+## v0.9 — Supabase calisma zamani hazir + RLS & Guvenlik Sertlestirmesi (2026-08-24)
 
-- ✅ **PgStore**: STORE=db + DATABASE_URL ile Postgres modu (ayni public API, JSON varsayilan kalir)
-- ✅ Migration 0002 (locks/analysis kolonlari), migration 0001 semasi SQL Editor icin hazir
-- ✅ Detay karti uc katma (sabit head + scroll body) ve backdrop scroll kilidi
-- ✅ Nav i18n anahtarlari + login sonrasi ?next donusu; navbar profil cipi+cikis
+- ✅ **Asenkron IStore & Tam Parite**: `Store` ve `PgStore` birebir ayni asenkron `IStore` sozlesmesini gerceklestirir; `STORE=db` tum MCP ve REST uclarinda calisir.
+- ✅ **Supabase Veritabani & RLS**: `0001_init.sql`, `0002_runtime_columns.sql`, `0003_security_and_rls.sql` migration'lari Supabase projesine uygulandi; `api_keys` tablosu, `owner_id` ve RLS politikalari aktif.
+- ✅ **Guvenlik Sertlestirmesi**: `POST /mcp` rotasina Bearer/PAT auth korumasi, `/api/hooks/:slug` fail-closed kontrolu, rate-limit Map temizleyicisi, `trust proxy` destegi.
+- ✅ **Tip Guvenligi & UI**: Supabase types (`database.types.ts`) guncellendi; UI Vite chunk import uyarisi temizlendi; `LockSchema` entegrasyonu tamamlandi.
 
 ## v0.7 — Komut ailesi + token ekonomisi (2026-08-23 tamamlandı)
 

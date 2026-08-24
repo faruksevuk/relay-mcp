@@ -1,8 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { PlanStatus, TaskStatus, AGENT_REGISTRY } from "@relay/shared";
+import { PlanStatus, TaskStatus, AGENT_REGISTRY, type IStore } from "@relay/shared";
 import type { ConfigStore } from "./config.js";
-import { Store, StoreError } from "./store.js";
+import { StoreError } from "./store.js";
 
 let configStore: ConfigStore | null = null;
 
@@ -18,7 +18,7 @@ function errText(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
 }
 
-export function buildMcpServer(store: Store): McpServer {
+export function buildMcpServer(store: IStore): McpServer {
   const server = new McpServer({ name: "relay", version: "0.4.0" });
 
   server.registerTool(
@@ -31,7 +31,8 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async () => {
       try {
-        return json({ count: store.listProjects().length, projects: store.listProjects() });
+        const projects = await store.listProjects();
+        return json({ count: projects.length, projects });
       } catch (e) {
         return errText(String(e));
       }
@@ -52,7 +53,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ name, description, repoPath }) => {
       try {
-        return json(store.createProject({ name, description, repoPath }));
+        return json(await store.createProject({ name, description, repoPath }));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -74,13 +75,15 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId, status }) => {
       try {
-        const tasks = store.listTasks({ projectId, status: status ?? "new" });
-        const withProject = tasks.map((t) => ({
-          ...t,
-          body:
-            t.body.length > 400 ? { preview: t.body.slice(0, 400), truncated: true } : t.body,
-          project: store.getProject(t.projectId),
-        }));
+        const tasks = await store.listTasks({ projectId, status: status ?? "new" });
+        const withProject = await Promise.all(
+          tasks.map(async (t) => ({
+            ...t,
+            body:
+              t.body.length > 400 ? { preview: t.body.slice(0, 400), truncated: true } : t.body,
+            project: await store.getProject(t.projectId),
+          }))
+        );
         return json({ count: withProject.length, tasks: withProject });
       } catch (e) {
         return errText(String(e));
@@ -103,7 +106,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId, title, body, source }) => {
       try {
-        return json(store.createTask({ projectId, title, body, source }));
+        return json(await store.createTask({ projectId, title, body, source }));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -146,7 +149,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ taskId, title, summary, sections, affectedFiles, supersedesPlanId, mergedTaskIds }) => {
       try {
-        const plan = store.createPlan({
+        const plan = await store.createPlan({
           taskId,
           title,
           summary,
@@ -183,8 +186,8 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ taskId, title, body, status, removeAttachmentId }) => {
       try {
-        if (removeAttachmentId) return json(store.removeAttachment(taskId, removeAttachmentId));
-        return json(store.updateTask(taskId, { title, body, status }));
+        if (removeAttachmentId) return json(await store.removeAttachment(taskId, removeAttachmentId));
+        return json(await store.updateTask(taskId, { title, body, status }));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -207,7 +210,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId, status }) => {
       try {
-        const plans = store.listPlans({ projectId, status });
+        const plans = await store.listPlans({ projectId, status });
         return json({ count: plans.length, plans });
       } catch (e) {
         return errText(String(e));
@@ -228,7 +231,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ planId }) => {
       try {
-        const result = store.claimTask(planId);
+        const result = await store.claimTask(planId);
         return json({
           ...result,
           guidance: `Implement the plan inside the repository at: ${result.project.repoPath || "(repo yolu tanimli degil - kullaniciya sor)"}. When finished call report_result.`,
@@ -256,7 +259,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ planId, outcome, summary, changedFiles, testsRun }) => {
       try {
-        return json(store.reportResult(planId, { outcome, summary, changedFiles, testsRun }));
+        return json(await store.reportResult(planId, { outcome, summary, changedFiles, testsRun }));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -276,7 +279,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId }) => {
       try {
-        const rows = store.overview(projectId);
+        const rows = await store.overview(projectId);
         return json({ projects: rows });
       } catch (e) {
         return errText(String(e));
@@ -296,7 +299,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId }) => {
       try {
-        return json(store.nextAction(projectId));
+        return json(await store.nextAction(projectId));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -318,8 +321,8 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId, key }) => {
       try {
-        if (key) return json({ key, content: store.kbRead(projectId, key) });
-        return json(store.kbList(projectId));
+        if (key) return json({ key, content: await store.kbRead(projectId, key) });
+        return json(await store.kbList(projectId));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -343,7 +346,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ projectId, key, content }) => {
       try {
-        return json(store.kbWrite(projectId, key, content));
+        return json(await store.kbWrite(projectId, key, content));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -364,7 +367,7 @@ export function buildMcpServer(store: Store): McpServer {
     },
     async ({ taskId, analysis }) => {
       try {
-        return json(store.setAnalysis(taskId, analysis));
+        return json(await store.setAnalysis(taskId, analysis));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));

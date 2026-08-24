@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { IStore } from "@relay/shared";
 import { Store } from "./store.js";
 import { PgStore } from "./store.pg.js";
 import { buildMcpServer } from "./mcp.js";
@@ -9,6 +11,25 @@ import { createApp } from "./http.js";
 import { ConfigStore } from "./config.js";
 import { Scheduler } from "./scheduler.js";
 import { attachConfig } from "./mcp.js";
+
+function loadEnvFiles(serverRoot: string) {
+  const candidates = [
+    path.join(serverRoot, ".env.local"),
+    path.join(serverRoot, ".env"),
+    path.join(process.cwd(), ".env.local"),
+    path.join(process.cwd(), ".env"),
+  ];
+  for (const envPath of candidates) {
+    if (fs.existsSync(envPath)) {
+      try {
+        if (typeof (process as unknown as { loadEnvFile?: (p: string) => void }).loadEnvFile === "function") {
+          (process as unknown as { loadEnvFile: (p: string) => void }).loadEnvFile(envPath);
+        }
+      } catch {}
+    }
+  }
+}
+
 const USAGE = `Relay — proje -> gorev -> plan -> onay -> ajan orkestrasyon sunucusu
 
 Kullanim:
@@ -37,26 +58,40 @@ function resolveOptions() {
 }
 
 async function main() {
-  const { command, dataDir, port } = resolveOptions();
-  // packages/server/dist -> repo koku (UI ve meta icin): dist -> server -> packages -> kok
   const serverRoot = path.resolve(import.meta.dirname, "..", "..", "..");
+  loadEnvFiles(serverRoot);
+
+  const { command, dataDir, port } = resolveOptions();
 
   if (command === "serve") {
     // AUTH_REQUIRED=true + Supabase env varsa /api yazmalari Bearer token korur
     const authRequired =
       process.env.AUTH_REQUIRED === "true" &&
       !!process.env.SUPABASE_URL &&
-      !!process.env.SUPABASE_PUBLISHABLE_KEY;
+      !!(process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY);
+
     // STORE=db + DATABASE_URL varsa Postgres (Supabase), aksi halde JSON dosya deposu
     const useDb = process.env.STORE === "db" && !!process.env.DATABASE_URL;
-    const store = (
-      useDb ? new PgStore(dataDir) : new Store(dataDir)
-    ) as unknown as Store;
+    const store: IStore = useDb ? new PgStore(dataDir) : new Store(dataDir);
     const configStore = new ConfigStore(dataDir);
     attachConfig(configStore);
     const scheduler = new Scheduler(store, configStore);
     scheduler.start();
-    const app = createApp(store, { dataDir, serverRoot, port, authRequired }, configStore);
+
+    const app = createApp(
+      store,
+      {
+        dataDir,
+        serverRoot,
+        port,
+        authRequired,
+        supabaseUrl: process.env.SUPABASE_URL,
+        supabaseAnonKey: process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
+        supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      },
+      configStore
+    );
+
     // feedback tetikleyici: yeni gorev dustugunde (ayar aciksa) donguyu yak
     store.onTaskCreated = () => {
       if (configStore.get().triggers?.feedbackAdded) {
@@ -64,19 +99,37 @@ async function main() {
         scheduler.requestRun("feedback");
       }
     };
-    app.listen(port, () => {
+
+    const server = app.listen(port, () => {
       console.log("relay serve");
       console.log(`  Web UI + API : http://localhost:${port}`);
       console.log(`  HTTP MCP     : http://localhost:${port}/mcp (stateless POST)`);
       console.log(`  Veri dizini  : ${dataDir}`);
+      console.log(`  Depo tipi    : ${useDb ? "Postgres (Supabase)" : "JSON dosyasi"}`);
+      console.log(`  Kimlik dogr. : ${authRequired ? "Aktif (Auth Required)" : "Pasif (Lokal mod)"}`);
     });
+
+    const shutdown = async () => {
+      console.log("\nKapatiliyor...");
+      scheduler.stop();
+      if (typeof (store as unknown as { close?: () => Promise<void> }).close === "function") {
+        await (store as unknown as { close: () => Promise<void> }).close();
+      }
+      server.close(() => {
+        process.exit(0);
+      });
+    };
+
+    process.on("SIGINT", () => void shutdown());
+    process.on("SIGTERM", () => void shutdown());
     return;
   }
 
   if (command === "mcp") {
     // stdio modu: stdout protokol icindir, log YOK.
     console.error(`relay mcp: data dir=${dataDir}`);
-    const store = new Store(dataDir);
+    const useDb = process.env.STORE === "db" && !!process.env.DATABASE_URL;
+    const store: IStore = useDb ? new PgStore(dataDir) : new Store(dataDir);
     const server = buildMcpServer(store);
     await server.connect(new StdioServerTransport());
     return;

@@ -13,9 +13,10 @@ import {
   TaskStatus,
   TransitionInput,
   UpdatePlanInput,
+  type IStore,
 } from "@relay/shared";
 import { buildMcpServer } from "./mcp.js";
-import { Store, StoreError } from "./store.js";
+import { StoreError } from "./store.js";
 import { ConfigStore } from "./config.js";
 import { parseSchedule } from "./schedule.js";
 import { getUserFromRequest } from "./auth.js";
@@ -30,8 +31,21 @@ export interface ServerInfo {
   supabaseServiceKey?: string;
 }
 
-// basit IP rate-limiter (auth denemeleri icin)
+// IP rate-limiter with automatic cleanup to prevent memory leaks
 const attempts = new Map<string, { count: number; reset: number }>();
+const rateMap = new Map<string, { count: number; reset: number }>();
+
+function cleanupExpiredMaps() {
+  const now = Date.now();
+  for (const [k, v] of attempts.entries()) {
+    if (now > v.reset) attempts.delete(k);
+  }
+  for (const [k, v] of rateMap.entries()) {
+    if (now > v.reset) rateMap.delete(k);
+  }
+}
+setInterval(cleanupExpiredMaps, 60_000).unref();
+
 function tooManyAttempts(ip: string, max: number, windowMs: number): boolean {
   const now = Date.now();
   const e = attempts.get(ip);
@@ -43,10 +57,13 @@ function tooManyAttempts(ip: string, max: number, windowMs: number): boolean {
   return e.count > max;
 }
 
-function securityHeaders(res: import("express").Response) {
+function securityHeaders(res: Response) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-hook-secret");
 }
 
 function parseBody(schema: z.ZodTypeAny, body: unknown) {
@@ -71,34 +88,62 @@ function idOf2(req: Request, name: string): string {
   return Array.isArray(v) ? String(v[0]) : String(v);
 }
 
+async function verifyAuth(req: Request, store: IStore): Promise<boolean> {
+  const bearer = String(req.headers["authorization"] ?? "");
+  const token = bearer.startsWith("Bearer ") ? bearer.slice(7) : "";
+  if (!token) return false;
+
+  if (token.startsWith("rk_")) {
+    const pat = await store.findByApiKey(token);
+    return !!pat;
+  }
+
+  const user = await getUserFromRequest(req);
+  if (user) {
+    (req as unknown as { authUser?: typeof user }).authUser = user;
+    return true;
+  }
+  return false;
+}
+
 export function createApp(
-  store: Store,
+  store: IStore,
   info: ServerInfo,
   config?: ConfigStore
 ): express.Express {
   const app = express();
+  app.set("trust proxy", 1);
   app.use(express.json({ limit: "15mb" }));
 
-  // guvenlik basliklari
-  app.use((_req, res, next) => {
+  // CORS preflight & guvenlik basliklari
+  app.use((req, res, next) => {
     securityHeaders(res);
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
     next();
   });
 
-  // AUTH_REQUIRED=true ise: /api mutasyonlari Bearer token ister
-  // ISTISNA: /api/portal herkese aciktir (musteri feedback'i)
+  // AUTH_REQUIRED=true ise: /api rotalari korunur
   app.use("/api", async (req, res, next) => {
     if (!info.authRequired) return next();
-    if (req.path.startsWith("/api/portal")) return next();
-    const readOnly = req.method === "GET" && !req.path.startsWith("/api/hooks");
-    if (readOnly) return next();
-    const user = await getUserFromRequest(req);
-    if (!user) {
-      res.status(401).json({ error: "Giris gerekli" });
+
+    // Herkese acik rotalar: portal, health, meta, auth
+    const isPublic =
+      req.path.startsWith("/portal") ||
+      req.path === "/health" ||
+      req.path === "/meta" ||
+      req.path.startsWith("/auth") ||
+      req.path.startsWith("/hooks");
+
+    if (isPublic) return next();
+
+    const authed = await verifyAuth(req, store);
+    if (!authed) {
+      res.status(401).json({ error: "Giris gerekli (Bearer token veya API Key)" });
       return;
     }
-    // tek sahibi modu: tum veriler bu kullaniciya ait kabul edilir
-    (req as unknown as { authUser?: typeof user }).authUser = user;
     next();
   });
 
@@ -124,13 +169,13 @@ export function createApp(
   });
 
   // ---- projects ----
-  app.get("/api/projects", asyncRoute(async (_req, res) => res.json(store.listProjects())));
+  app.get("/api/projects", asyncRoute(async (_req, res) => res.json(await store.listProjects())));
 
   app.post(
     "/api/projects",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateProjectInput.shape), req.body);
-      res.status(201).json(store.createProject(input));
+      res.status(201).json(await store.createProject(input));
     })
   );
 
@@ -145,14 +190,14 @@ export function createApp(
         }),
         req.body
       );
-      res.json(store.updateProject(idOf(req), input));
+      res.json(await store.updateProject(idOf(req), input));
     })
   );
 
   app.delete(
     "/api/projects/:id",
     asyncRoute(async (req, res) => {
-      store.deleteProject(idOf(req));
+      await store.deleteProject(idOf(req));
       res.status(204).end();
     })
   );
@@ -164,7 +209,7 @@ export function createApp(
       const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
       const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
       const status = statusRaw ? TaskStatus.parse(statusRaw) : undefined;
-      res.json(store.listTasks({ projectId, status }));
+      res.json(await store.listTasks({ projectId, status }));
     })
   );
 
@@ -172,7 +217,7 @@ export function createApp(
     "/api/tasks",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateTaskInput.shape), req.body);
-      res.status(201).json(store.createTask(input));
+      res.status(201).json(await store.createTask(input));
     })
   );
 
@@ -187,14 +232,14 @@ export function createApp(
         }),
         req.body
       );
-      res.json(store.updateTask(idOf(req), input));
+      res.json(await store.updateTask(idOf(req), input));
     })
   );
 
   app.delete(
     "/api/tasks/:id",
     asyncRoute(async (req, res) => {
-      store.deleteTask(idOf(req));
+      await store.deleteTask(idOf(req));
       res.status(204).end();
     })
   );
@@ -207,14 +252,14 @@ export function createApp(
       const name = Array.isArray(req.query.name) ? String(req.query.name[0]) : String(req.query.name ?? "dosya");
       const mime = req.headers["content-type"] ?? "application/octet-stream";
       const dataBase64 = Buffer.isBuffer(req.body) ? req.body.toString("base64") : "";
-      res.status(201).json(store.addAttachment(idOf(req), { name, mime, dataBase64 }));
+      res.status(201).json(await store.addAttachment(idOf(req), { name, mime, dataBase64 }));
     })
   );
 
   app.get(
     "/api/tasks/:id/attachments/:aid",
     asyncRoute(async (req, res) => {
-      const { absPath, mime } = store.getAttachmentFile(idOf(req), idOf2(req, "aid"));
+      const { absPath, mime } = await store.getAttachmentFile(idOf(req), idOf2(req, "aid"));
       res.type(mime).sendFile(absPath);
     })
   );
@@ -222,7 +267,7 @@ export function createApp(
   app.delete(
     "/api/tasks/:id/attachments/:aid",
     asyncRoute(async (req, res) => {
-      res.json(store.removeAttachment(idOf(req), idOf2(req, "aid")));
+      res.json(await store.removeAttachment(idOf(req), idOf2(req, "aid")));
     })
   );
 
@@ -230,7 +275,7 @@ export function createApp(
   app.get(
     "/api/projects/:id/kb",
     asyncRoute(async (req, res) => {
-      res.json(store.kbList(idOf(req)));
+      res.json(await store.kbList(idOf(req)));
     })
   );
 
@@ -239,7 +284,7 @@ export function createApp(
     asyncRoute(async (req, res) => {
       const key = idOf2(req, "key");
       const content = typeof req.body?.content === "string" ? req.body.content : "";
-      res.json(store.kbWrite(idOf(req), key, content));
+      res.json(await store.kbWrite(idOf(req), key, content));
     })
   );
 
@@ -264,8 +309,8 @@ export function createApp(
     asyncRoute(async (req, res) => {
       const slug = idOf2(req, "slug");
       const secret = process.env.HOOK_SECRET;
-      if (secret && req.headers["x-hook-secret"] !== secret) {
-        throw new StoreError("Gecersiz hook anahtari", 401);
+      if (!secret || req.headers["x-hook-secret"] !== secret) {
+        throw new StoreError("Gecersiz veya yapilandirilmamis hook anahtari", 401);
       }
       const input = parseBody(
         z.object({
@@ -285,7 +330,6 @@ export function createApp(
     })
   );
 
-  const rateMap = new Map<string, { count: number; reset: number }>();
   app.post(
     "/api/portal/:slug",
     asyncRoute(async (req, res) => {
@@ -303,11 +347,14 @@ export function createApp(
         }),
         req.body
       );
-      const task = store.createPortalTask(slug, {
+      const task = await store.createPortalTask(slug, {
         title: input.title,
         detail: input.detail ?? "",
       });
-      rateMap.set(ip, { count: (entry?.count ?? 0) + 1, reset: entry && now < entry.reset ? entry.reset : now + 10 * 60_000 });
+      rateMap.set(ip, {
+        count: (entry?.count ?? 0) + 1,
+        reset: entry && now < entry.reset ? entry.reset : now + 10 * 60_000,
+      });
       res.status(201).json({ ok: true, taskId: task.id });
     })
   );
@@ -317,7 +364,7 @@ export function createApp(
     "/api/projects/:id/portal",
     asyncRoute(async (req, res) => {
       const enabled = req.body?.enabled === true;
-      res.json(store.setPortal(idOf(req), enabled));
+      res.json(await store.setPortal(idOf(req), enabled));
     })
   );
 
@@ -326,7 +373,7 @@ export function createApp(
     "/api/audit",
     asyncRoute(async (req, res) => {
       const limit = Math.min(Number(req.query.limit ?? 50) || 50, 200);
-      res.json(store.listAudit(limit));
+      res.json(await store.listAudit(limit));
     })
   );
 
@@ -403,6 +450,29 @@ export function createApp(
     })
   );
 
+  // ---- kisisel erisim anahtarlari ----
+  app.get(
+    "/api/keys",
+    asyncRoute(async (_req, res) => {
+      res.json(await store.listApiKeys());
+    })
+  );
+
+  app.post(
+    "/api/keys",
+    asyncRoute(async (req, res) => {
+      const input = parseBody(z.object({ label: z.string().max(60).optional() }), req.body ?? {});
+      res.status(201).json(await store.createApiKey(input.label ?? ""));
+    })
+  );
+
+  app.delete(
+    "/api/keys/:id",
+    asyncRoute(async (req, res) => {
+      res.json({ deleted: await store.deleteApiKey(idOf2(req, "id")) });
+    })
+  );
+
   app.get(
     "/api/auth/me",
     asyncRoute(async (req, res) => {
@@ -415,7 +485,7 @@ export function createApp(
   // ---- zamanlama + roller + kilitler ----
   app.get("/api/config", (_req, res) => {
     if (!config) return res.status(503).json({ error: "config yok" });
-    res.json({ roles: config.get().roles, schedules: config.listSchedules() });
+    res.json({ roles: config.get().roles, schedules: config.listSchedules(), triggers: config.get().triggers });
   });
 
   app.put(
@@ -476,14 +546,15 @@ export function createApp(
     "/api/projects/:id/lock",
     asyncRoute(async (req, res) => {
       const minutes = typeof req.body?.minutes === "number" ? req.body.minutes : 90;
-      res.json(store.acquireLock(idOf(req), minutes));
+      res.json(await store.acquireLock(idOf(req), minutes));
     })
   );
 
   app.delete(
     "/api/projects/:id/lock",
     asyncRoute(async (req, res) => {
-      res.json({ released: store.releaseLock(idOf(req), String(req.body?.token ?? "")) });
+      const released = await store.releaseLock(idOf(req), String(req.body?.token ?? ""));
+      res.json({ released });
     })
   );
 
@@ -494,7 +565,7 @@ export function createApp(
       const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
       const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
       const status = statusRaw ? PlanStatus.parse(statusRaw) : undefined;
-      res.json(store.listPlans({ projectId, status }));
+      res.json(await store.listPlans({ projectId, status }));
     })
   );
 
@@ -502,7 +573,7 @@ export function createApp(
     "/api/plans",
     asyncRoute(async (req, res) => {
       const input = parseBody(PlanInputSchema, req.body);
-      res.status(201).json(store.createPlan(input));
+      res.status(201).json(await store.createPlan(input));
     })
   );
 
@@ -510,7 +581,7 @@ export function createApp(
     "/api/plans/:id",
     asyncRoute(async (req, res) => {
       const input = parseBody(UpdatePlanInput, req.body);
-      res.json(store.updatePlan(idOf(req), input));
+      res.json(await store.updatePlan(idOf(req), input));
     })
   );
 
@@ -524,22 +595,29 @@ export function createApp(
           "'in_progress' gecisini yalnizca bagli ajanin claim_task araci yapabilir"
         );
       }
-      res.json(store.transitionPlan(idOf(req), input.to, input.reason));
+      res.json(await store.transitionPlan(idOf(req), input.to, input.reason));
     })
   );
 
   app.delete(
     "/api/plans/:id",
     asyncRoute(async (req, res) => {
-      store.deletePlan(idOf(req));
+      await store.deletePlan(idOf(req));
       res.status(204).end();
     })
   );
 
-  // ---- stateless MCP over HTTP ----
+  // ---- stateless MCP over HTTP (Auth korumali) ----
   app.post(
     "/mcp",
     asyncRoute(async (req, res) => {
+      if (info.authRequired) {
+        const authed = await verifyAuth(req, store);
+        if (!authed) {
+          res.status(401).json({ error: "MCP endpoint: Giris gerekli (Bearer token veya API Key)" });
+          return;
+        }
+      }
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
       });

@@ -1,4 +1,5 @@
 import type { AttachmentMeta, Plan, PlanStatus, Project, Task, TaskStatus } from "@relay/shared";
+import { getToken } from "./session";
 
 export interface Meta {
   name: string;
@@ -13,7 +14,6 @@ export interface Meta {
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const { getToken } = await import("./session");
   const token = getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json; charset=utf-8",
