@@ -75,8 +75,6 @@ async function main() {
     const store: IStore = useDb ? new PgStore(dataDir) : new Store(dataDir);
     const configStore = new ConfigStore(dataDir);
     attachConfig(configStore);
-    const scheduler = new Scheduler(store, configStore);
-    scheduler.start();
 
     const app = createApp(
       store,
@@ -87,18 +85,26 @@ async function main() {
         authRequired,
         supabaseUrl: process.env.SUPABASE_URL,
         supabaseAnonKey: process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
-        supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+        supabaseServiceKey: process.env.RELAY_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY,
       },
       configStore
     );
 
-    // feedback tetikleyici: yeni gorev dustugunde (ayar aciksa) donguyu yak
-    store.onTaskCreated = () => {
-      if (configStore.get().triggers?.feedbackAdded) {
-        console.log("[trigger] feedback geldi -> cycle planlaniyor");
-        scheduler.requestRun("feedback");
-      }
-    };
+    // D-024: Relay uretimde saf MCP sunucusudur; CLI spawn ETMEZ.
+    // Yerel deneysel orkestrasyon icin acikca RELAY_ENABLE_WORKERS=1 gerekir.
+    if (process.env.RELAY_ENABLE_WORKERS === "1") {
+      const scheduler = new Scheduler(store, configStore);
+      scheduler.start();
+      // feedback tetikleyici: yeni gorev dustugunde (ayar aciksa) donguyu yak
+      store.onTaskCreated = () => {
+        if (configStore.get().triggers?.feedbackAdded) {
+          console.log("[trigger] feedback geldi -> cycle planlaniyor");
+          scheduler.requestRun("feedback");
+        }
+      };
+      process.once("SIGINT", () => scheduler.stop());
+      process.once("SIGTERM", () => scheduler.stop());
+    }
 
     const server = app.listen(port, () => {
       console.log("relay serve");
@@ -106,12 +112,14 @@ async function main() {
       console.log(`  HTTP MCP     : http://localhost:${port}/mcp (stateless POST)`);
       console.log(`  Veri dizini  : ${dataDir}`);
       console.log(`  Depo tipi    : ${useDb ? "Postgres (Supabase)" : "JSON dosyasi"}`);
-      console.log(`  Kimlik dogr. : ${authRequired ? "Aktif (Auth Required)" : "Pasif (Lokal mod)"}`);
+      console.log(
+        `  Kimlik dogr. : ${authRequired ? "Aktif (Auth Required)" : "Pasif (Lokal mod)"}`
+      );
+      console.log(`  Worker modu  : ${process.env.RELAY_ENABLE_WORKERS === "1" ? "Acik (deneysel)" : "Kapali (D-024: Relay CLI spawn etmez)"}`);
     });
 
     const shutdown = async () => {
       console.log("\nKapatiliyor...");
-      scheduler.stop();
       if (typeof (store as unknown as { close?: () => Promise<void> }).close === "function") {
         await (store as unknown as { close: () => Promise<void> }).close();
       }

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type {
+  ActorCtx,
   IStore,
   Project,
   Task,
@@ -82,7 +83,6 @@ export class PgStore implements IStore {
   readonly dataDir: string;
   readonly dbPath = "postgres";
   private sql: Sql;
-  private debounceTimer?: NodeJS.Timeout;
   onTaskCreated?: (t: { id: string; projectId: string }) => void;
 
   constructor(dataDir: string) {
@@ -94,17 +94,6 @@ export class PgStore implements IStore {
 
   async close(): Promise<void> {
     await this.sql.end();
-  }
-
-  // ---- requestRun (scheduler uyumlulugu) ----
-  requestRun(_reason = "trigger") {
-    if (this.debounceTimer) clearTimeout(this.debounceTimer);
-    this.debounceTimer = setTimeout(() => {
-      void this.runCycleSafe();
-    }, 5000);
-  }
-  private async runCycleSafe() {
-    console.log("[pg] trigger alindi - worker baslatmasi scheduler / runner'a ait");
   }
 
   // ---- mappers ----
@@ -176,8 +165,10 @@ export class PgStore implements IStore {
   }
 
   // ---- Projects ----
-  async listProjects(): Promise<Project[]> {
-    const rows = await this.sql`select * from projects order by created_at`;
+  async listProjects(ctx?: ActorCtx): Promise<Project[]> {
+    const rows = ctx?.actorId
+      ? await this.sql`select * from projects where owner_id is null or owner_id = ${ctx.actorId} order by created_at`
+      : await this.sql`select * from projects order by created_at`;
     return rows.map((r) => this.mapProject(r));
   }
 
@@ -192,9 +183,10 @@ export class PgStore implements IStore {
     return p;
   }
 
-  async createProject(input: CreateProjectInput): Promise<Project> {
-    const rows =
-      await this.sql`insert into projects (name, description, repo_path) values (${input.name.trim()}, ${input.description ?? ""}, ${input.repoPath ?? ""}) returning *`;
+  async createProject(input: CreateProjectInput, ctx?: ActorCtx): Promise<Project> {
+    const rows = ctx?.actorId
+      ? await this.sql`insert into projects (name, description, repo_path, owner_id) values (${input.name.trim()}, ${input.description ?? ""}, ${input.repoPath ?? ""}, ${ctx.actorId}) returning *`
+      : await this.sql`insert into projects (name, description, repo_path) values (${input.name.trim()}, ${input.description ?? ""}, ${input.repoPath ?? ""}) returning *`;
     const p = this.mapProject(rows[0]);
     await this.log("human", "project.created", "project", p.id, p.name);
     return p;
@@ -214,30 +206,32 @@ export class PgStore implements IStore {
 
   async deleteProject(id: string): Promise<boolean> {
     const project = await this.requireProject(id);
-    for (const t of await this.listTasks({ projectId: id })) this.purgeAttachments(t.id);
     await this.sql`delete from projects where id = ${id}`;
     await this.log("system", "project.deleted", "project", id, project.name);
     return true;
   }
 
   // ---- Tasks ----
-  async listTasks(filter?: { projectId?: string; status?: TaskStatus }): Promise<Task[]> {
+  async listTasks(filter?: { projectId?: string; status?: TaskStatus }, ctx?: ActorCtx): Promise<Task[]> {
+    const ownerClause = ctx?.actorId ? this.sql` and (owner_id is null or owner_id = ${ctx.actorId})` : this.sql``;
     if (filter?.projectId && filter?.status) {
       return (
-        await this.sql`select * from tasks where project_id = ${filter.projectId} and status = ${filter.status} order by created_at desc`
+        await this.sql`select * from tasks where project_id = ${filter.projectId} and status = ${filter.status}${ownerClause} order by created_at desc`
       ).map((r) => this.mapTask(r));
     }
     if (filter?.projectId) {
       return (
-        await this.sql`select * from tasks where project_id = ${filter.projectId} order by created_at desc`
+        await this.sql`select * from tasks where project_id = ${filter.projectId}${ownerClause} order by created_at desc`
       ).map((r) => this.mapTask(r));
     }
     if (filter?.status) {
       return (
-        await this.sql`select * from tasks where status = ${filter.status} order by created_at desc`
+        await this.sql`select * from tasks where status = ${filter.status}${ownerClause} order by created_at desc`
       ).map((r) => this.mapTask(r));
     }
-    return (await this.sql`select * from tasks order by created_at desc`).map((r) => this.mapTask(r));
+    return (
+      await this.sql`select * from tasks where true${ownerClause} order by created_at desc`
+    ).map((r) => this.mapTask(r));
   }
 
   async getTask(id: string): Promise<Task | undefined> {
@@ -251,27 +245,23 @@ export class PgStore implements IStore {
     return t;
   }
 
-  async createTask(input: CreateTaskInput): Promise<Task> {
+  async createTask(input: CreateTaskInput, ctx?: ActorCtx): Promise<Task> {
     await this.requireProject(input.projectId);
-    const rows =
-      await this.sql`insert into tasks (project_id, title, body, source)
-        values (${input.projectId}, ${input.title.trim()}, ${input.body ?? ""}, ${input.source ?? "manual"})
-        returning *`;
+    const rows = ctx?.actorId
+      ? await this.sql`insert into tasks (project_id, title, body, source, owner_id)
+          values (${input.projectId}, ${input.title.trim()}, ${input.body ?? ""}, ${input.source ?? "manual"}, ${ctx.actorId})
+          returning *`
+      : await this.sql`insert into tasks (project_id, title, body, source)
+          values (${input.projectId}, ${input.title.trim()}, ${input.body ?? ""}, ${input.source ?? "manual"})
+          returning *`;
     const task = this.mapTask(rows[0]);
     await this.log("human", "task.created", "task", task.id, task.title);
     if (this.onTaskCreated) this.onTaskCreated({ id: task.id, projectId: task.projectId });
     return task;
   }
 
-  async updateTask(
-    id: string,
-    patch: UpdateTaskInput,
-    removeAttachmentId?: string
-  ): Promise<Task> {
+  async updateTask(id: string, patch: UpdateTaskInput): Promise<Task> {
     await this.requireTask(id);
-    if (removeAttachmentId) {
-      await this.removeAttachment(id, removeAttachmentId);
-    }
     const rows =
       await this.sql`update tasks set
         title = coalesce(${patch.title !== undefined ? patch.title.trim() : null}, title),
@@ -286,19 +276,19 @@ export class PgStore implements IStore {
     const task = await this.requireTask(id);
     await this.sql`delete from tasks where id = ${id}`;
     await this.log("system", "task.deleted", "task", id, task.title);
-    this.purgeAttachments(id);
     return true;
   }
 
   // ---- Plans ----
-  async listPlans(filter?: { projectId?: string; status?: PlanStatus }): Promise<Plan[]> {
+  async listPlans(filter?: { projectId?: string; status?: PlanStatus }, ctx?: ActorCtx): Promise<Plan[]> {
+    const ownerClause = ctx?.actorId ? this.sql` and (owner_id is null or owner_id = ${ctx.actorId})` : this.sql``;
     const rows = filter?.projectId && filter?.status
-      ? await this.sql`select * from plans where project_id = ${filter.projectId} and status = ${filter.status} order by created_at desc`
+      ? await this.sql`select * from plans where project_id = ${filter.projectId} and status = ${filter.status}${ownerClause} order by created_at desc`
       : filter?.projectId
-        ? await this.sql`select * from plans where project_id = ${filter.projectId} order by created_at desc`
+        ? await this.sql`select * from plans where project_id = ${filter.projectId}${ownerClause} order by created_at desc`
         : filter?.status
-          ? await this.sql`select * from plans where status = ${filter.status} order by created_at desc`
-          : await this.sql`select * from plans order by created_at desc`;
+          ? await this.sql`select * from plans where status = ${filter.status}${ownerClause} order by created_at desc`
+          : await this.sql`select * from plans where true${ownerClause} order by created_at desc`;
     return rows.map((r) => this.mapPlan(r));
   }
 
@@ -313,7 +303,7 @@ export class PgStore implements IStore {
     return p;
   }
 
-  async createPlan(input: PlanInput): Promise<Plan> {
+  async createPlan(input: PlanInput, ctx?: ActorCtx): Promise<Plan> {
     const task = await this.requireTask(input.taskId);
     const project = await this.requireProject(task.projectId);
     if (input.supersedesPlanId) {
@@ -333,12 +323,17 @@ export class PgStore implements IStore {
       await this.sql`update tasks set status = 'archived', updated_at = ${nowIso()} where id = ${dup.id}`;
       merged.push(dup.id);
     }
-    const rows =
-      await this.sql`insert into plans (task_id, project_id, title, summary, sections, affected_files, supersedes_plan_id, merged_task_ids)
-        values (${task.id}, ${project.id}, ${input.title.trim()}, ${input.summary ?? ""},
-                ${this.sql.json(input.sections)}, ${this.sql.array(input.affectedFiles ?? [])},
-                ${input.supersedesPlanId ?? null}, ${this.sql.array(merged)})
-        returning *`;
+    const rows = ctx?.actorId
+      ? await this.sql`insert into plans (task_id, project_id, title, summary, sections, affected_files, supersedes_plan_id, merged_task_ids, owner_id)
+          values (${task.id}, ${project.id}, ${input.title.trim()}, ${input.summary ?? ""},
+                  ${this.sql.json(input.sections)}, ${this.sql.array(input.affectedFiles ?? [])},
+                  ${input.supersedesPlanId ?? null}, ${this.sql.array(merged)}, ${ctx.actorId})
+          returning *`
+      : await this.sql`insert into plans (task_id, project_id, title, summary, sections, affected_files, supersedes_plan_id, merged_task_ids)
+          values (${task.id}, ${project.id}, ${input.title.trim()}, ${input.summary ?? ""},
+                  ${this.sql.json(input.sections)}, ${this.sql.array(input.affectedFiles ?? [])},
+                  ${input.supersedesPlanId ?? null}, ${this.sql.array(merged)})
+          returning *`;
     await this.sql`update tasks set status = 'planned', updated_at = ${nowIso()} where id = ${task.id} and status = 'new'`;
     const plan = this.mapPlan(rows[0]);
     await this.log("agent", "plan.created", "plan", plan.id, `${plan.title} (${task.title})`);
@@ -426,7 +421,7 @@ export class PgStore implements IStore {
   }
 
   // ==== Overview / nextAction ====
-  async overview(projectId?: string): Promise<Array<{
+  async overview(projectId?: string, ctx?: ActorCtx): Promise<Array<{
     projectId: string;
     name: string;
     repoPath: string;
@@ -450,10 +445,10 @@ export class PgStore implements IStore {
       donePlans: number;
       failedPlans: number;
     }> = [];
-    for (const p of await this.listProjects()) {
+    for (const p of await this.listProjects(ctx)) {
       if (projectId && p.id !== projectId) continue;
-      const tasks = await this.listTasks({ projectId: p.id });
-      const plans = await this.listPlans({ projectId: p.id });
+      const tasks = await this.listTasks({ projectId: p.id }, ctx);
+      const plans = await this.listPlans({ projectId: p.id }, ctx);
       const c = (s: PlanStatus) => plans.filter((x) => x.status === s).length;
       out.push({
         projectId: p.id,
@@ -471,107 +466,211 @@ export class PgStore implements IStore {
     return out;
   }
 
-  async nextAction(projectId?: string): Promise<Record<string, unknown>> {
-    const inScope = (id: string) => !projectId || id === projectId;
-    const locked = await this.lockedProjects();
-    const plans = await this.listPlans();
-    const tasks = await this.listTasks();
+  private kbIsEmpty(repoPath: string): boolean {
+    try {
+      return !fs
+        .readdirSync(path.join(repoPath, ".relay", "kb"))
+        .some((x) => x.endsWith(".md"));
+    } catch {
+      return true;
+    }
+  }
 
-    const busy = plans.find((p) => p.status === "in_progress" && inScope(p.projectId) && !locked.has(p.projectId));
+  async nextAction(projectId?: string, ctx?: ActorCtx): Promise<Record<string, unknown>> {
+    const visibleProjects = new Set((await this.listProjects(ctx)).map((p) => p.id));
+    const inScope = (id: string) => visibleProjects.has(id) && (!projectId || id === projectId);
+    const locked = await this.lockedProjects();
+    const plans = await this.listPlans(undefined, ctx);
+    const tasks = await this.listTasks(undefined, ctx);
+
+    // 1) Yarim kalan is: once tamamlansin
+    const busy = plans.find(
+      (p) => p.status === "in_progress" && inScope(p.projectId) && !locked.has(p.projectId)
+    );
     if (busy) {
       return {
         action: "continue_work",
-        instruction: "Bu plan daha once claim edildi; tamamla veya failed bildir.",
+        instruction:
+          "Bu plan daha once claim edildi ama tamamlanmamis. Kaldigin yerden surdur; bitirirse report_result(outcome=done), tikanirsan report_result(outcome=failed) cagir.",
         plan: busy,
         task: tasks.find((t) => t.id === busy.taskId),
         project: await this.getProject(busy.projectId),
       };
     }
+
+    // 2) Onaylanmis is: uygulanmayi bekliyor
     const approved = [...plans]
       .filter((p) => p.status === "approved" && inScope(p.projectId) && !locked.has(p.projectId))
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0];
     if (approved) {
       return {
         action: "apply",
-        instruction: "claim_task(planId) -> repoPath icinde uygula -> report_result.",
+        instruction:
+          "claim_task(planId) cagir, ardindan plani project.repoPath icinde uygula; bitince report_result gonder.",
         planId: approved.id,
         planTitle: approved.title,
         project: await this.getProject(approved.projectId),
       };
     }
+
+    // 3) Reddedilen/basarili olmayan plan: sebebini okuyup supersedes ile yeni taslak uret
     const reworkable = [...plans]
       .filter(
         (p) =>
           (p.status === "rejected" || p.status === "failed") &&
           inScope(p.projectId) &&
-          !locked.has(p.projectId) &&
-          !plans.some((q) => q.supersedesPlanId === p.id)
+          !locked.has(p.projectId)
       )
-      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0];
-    if (reworkable) {
-      return {
-        action: "replan",
-        instruction: "Sebebi oku; supersedesPlanId ile yeni taslak uret.",
-        rejectedPlan: reworkable,
-        reason: reworkable.rejectionReason ?? reworkable.result?.summary ?? "",
-        task: tasks.find((t) => t.id === reworkable.taskId),
-        project: await this.getProject(reworkable.projectId),
-        context: await this.kbPackFor(reworkable.projectId),
-      };
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    for (const r of reworkable) {
+      const superseded = plans.some((p2) => p2.supersedesPlanId === r.id);
+      if (!superseded) {
+        const reason =
+          r.status === "rejected"
+            ? r.rejectionReason ?? "(sebep belirtilmemis)"
+            : r.result?.summary ?? "(sonuc ozeti yok)";
+        return {
+          action: "replan",
+          instruction:
+            "Bu plan reddedildi veya basarisiz oldu; sebebini oku ve submit_plan ile supersedesPlanId=<bu planin id> gondererek YENI taslak uret. Dogrulama bolumu zorunlu.",
+          reason,
+          rejectedPlan: r,
+          task: tasks.find((t) => t.id === r.taskId),
+          project: await this.getProject(r.projectId),
+          context: await this.kbPackFor(r.projectId),
+        };
+      }
     }
+
+    // 4) Plan bekleyen yeni gorev (oncesi: KB yoksa onboarding)
+    const pendingProjects = [
+      ...new Set(
+        tasks.filter((t) => t.status === "new" && inScope(t.projectId)).map((t) => t.projectId)
+      ),
+    ];
+    for (const pid of pendingProjects) {
+      if (locked.has(pid)) continue;
+      const project = await this.getProject(pid);
+      if (project?.repoPath) {
+        const kbDir = path.join(project.repoPath, ".relay", "kb");
+        if (this.kbIsEmpty(project.repoPath)) {
+          return {
+            action: "kb_onboard",
+            instruction:
+              "ILK ADIM: projenin bilgi tabanini olustur. Repo'yu gez (klasorler, package.json, route tanimlari, ana bilesenler) ve kb_put ile su anahtarlari doldur: overview, stack, structure (klasor haritasi + her onemli dosya icin tek satir amac + entry point'ler), screens (varsa route->amac tablosu), flows, conventions. structure.md hizli referans katmanidir; agent'lar cogu soruyu buradan cozer.",
+            project,
+            kbDir,
+          };
+        }
+      }
+    }
+
     const fresh = [...tasks]
-      .filter((t) => t.status === "new" && inScope(t.projectId) && !locked.has(t.projectId))
+      .filter((t) => t.status === "new" && inScope(t.projectId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
     if (fresh) {
+      const words = (s: string) =>
+        new Set(
+          s
+            .toLocaleLowerCase("tr")
+            .split(/[^a-z0-9çğıöşü]+/i)
+            .filter((w) => w.length > 2)
+        );
+      const cur = words(fresh.title);
+      const relatedTasks = tasks
+        .filter((t) => t.projectId === fresh.projectId && t.id !== fresh.id)
+        .map((t) => ({
+          taskId: t.id,
+          title: t.title,
+          status: t.status,
+          score: [...cur].filter((w) => words(t.title).has(w)).length,
+        }))
+        .filter((t) => t.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+      const recentPlans = plans
+        .filter(
+          (pl) =>
+            pl.projectId === fresh.projectId &&
+            ["done", "rejected", "failed"].includes(pl.status)
+        )
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, 8)
+        .map((pl) => ({
+          id: pl.id,
+          title: pl.title,
+          status: pl.status,
+          summary: pl.summary.slice(0, 200),
+        }));
       const project = await this.getProject(fresh.projectId);
+      const kbDir = project?.repoPath ? path.join(project.repoPath, ".relay", "kb") : null;
       return {
         action: "plan",
-        instruction: "Baglam paketi asagida; submit_plan ile bolumlu taslak uret (Dogrulama zorunlu).",
+        instruction:
+          "Gorevi oku, anlamlandir ve submit_plan ile bolumlu taslak uret. Insan onayi olmadan uygulamaya girisme. " +
+          (kbDir ? `ONCE BAGLAM: ${kbDir}\\overview.md ve structure.md varsa Read ile oku. ` : "") +
+          "Gorsel ekleri varsa mutlak yollardan Read ile incele; url verilmisse PAT basligiyle indir (curl -H 'Authorization: Bearer rk_...'). " +
+          "DOGURLAMA SOZLESMESI: affectedFiles'taki her dosyayi submit_plan'dan once Read et; sembolleri kodda teyit et; KB eksik/yanlissa kendi incele ve bulgunu kb_put ile yaz; plana zorunlu 'Doğrulama' bolumu ekle (hangi dosyalar okundu). 'KB'de yok' != 'kodda yok'.",
         task: {
           ...fresh,
           attachments: (fresh.attachments ?? []).map((a) => ({
             ...a,
-            absPath: this.attachmentAbsPath(fresh.id, a.id),
+            url: `/api/tasks/${fresh.id}/attachments/${a.id}`,
           })),
         },
         project,
         context: await this.kbPackFor(fresh.projectId),
+        relatedContext: { tasks: relatedTasks, recentPlans },
       };
     }
-    return { action: "done", instruction: "Su anda yapilacak is yok." };
+
+    return { action: "done", instruction: "Su anda senin yapacagin bir is yok." };
   }
 
   // ---- Personal Access Tokens (rk_...) ----
-  async listApiKeys(): Promise<Array<{ id: string; label: string; createdAt: string }>> {
-    const rows = await this.sql`select id, label, created_at from api_keys order by created_at desc`;
+  async listApiKeys(): Promise<Array<{ id: string; label: string; keyPrefix?: string; createdAt: string }>> {
+    const rows = await this.sql`select id, label, key, created_at from api_keys order by created_at desc`;
     return rows.map((r) => ({
       id: String(r.id),
       label: String(r.label),
+      keyPrefix: String(r.key).slice(0, 11),
       createdAt: new Date(r.created_at as Date).toISOString(),
     }));
   }
 
-  async createApiKey(label: string): Promise<{ id: string; label: string; key: string; createdAt: string }> {
+  async createApiKey(label: string, ownerId?: string): Promise<{ id: string; label: string; keyPrefix: string; key: string; createdAt: string }> {
     const key = `rk_${randomUUID().replace(/-/g, "")}`;
     const ts = nowIso();
-    const rows =
-      await this.sql`insert into api_keys (label, key, created_at) values (${label.trim() || "anahtar"}, ${key}, ${ts}) returning id, label, created_at`;
+    const rows = ownerId
+      ? await this.sql`insert into api_keys (label, key, owner_id, created_at) values (${label.trim() || "anahtar"}, ${key}, ${ownerId}, ${ts}) returning id, label, created_at`
+      : await this.sql`insert into api_keys (label, key, created_at) values (${label.trim() || "anahtar"}, ${key}, ${ts}) returning id, label, created_at`;
     return {
       id: String(rows[0].id),
       label: String(rows[0].label),
+      keyPrefix: key.slice(0, 11),
       key,
       createdAt: new Date(rows[0].created_at as Date).toISOString(),
     };
   }
 
   async deleteApiKey(id: string): Promise<boolean> {
-    await this.sql`delete from api_keys where id = ${id}`;
-    return true;
+    const rows = await this.sql`delete from api_keys where id = ${id} returning id`;
+    return rows.length > 0;
   }
 
-  async findByApiKey(key: string): Promise<{ id: string; label: string } | null> {
-    const rows = await this.sql`select id, label from api_keys where key = ${key}`;
-    return rows[0] ? { id: String(rows[0].id), label: String(rows[0].label) } : null;
+  async deleteApiKeysByOwner(ownerId: string): Promise<number> {
+    const rows = await this.sql`delete from api_keys where owner_id = ${ownerId} returning id`;
+    return rows.length;
+  }
+
+  async findByApiKey(key: string): Promise<{ id: string; label: string; ownerId?: string } | null> {
+    const rows = await this.sql`select id, label, owner_id from api_keys where key = ${key}`;
+    if (!rows[0]) return null;
+    return {
+      id: String(rows[0].id),
+      label: String(rows[0].label),
+      ownerId: rows[0].owner_id ? String(rows[0].owner_id) : undefined,
+    };
   }
 
   /** Planlama paketleri icin kisaltilmis KB icerigi */
@@ -653,24 +752,12 @@ export class PgStore implements IStore {
     return task;
   }
 
-  private attachmentsDir(taskId: string) {
-    return path.join(this.dataDir, "attachments", taskId);
-  }
-
-  attachmentAbsPath(taskId: string, attId: string): string | undefined {
-    try {
-      const dir = path.join(this.dataDir, "attachments", taskId);
-      const file = fs.readdirSync(dir).find((f2) => f2.startsWith(attId));
-      return file ? path.join(dir, file) : undefined;
-    } catch {
-      return undefined;
-    }
-  }
+  // ==== Ekler: icerik DB'de (bytea) saklanir; serverless FS'e bagimlilik yok ====
 
   async addAttachment(
     taskId: string,
     input: { name: string; mime: string; dataBase64: string }
-  ): Promise<AttachmentMeta & { absPath: string }> {
+  ): Promise<AttachmentMeta & { absPath?: string }> {
     const task = await this.requireTask(taskId);
     const buf = Buffer.from(input.dataBase64, "base64");
     if (buf.length === 0) throw new StoreError("Bos ek");
@@ -679,39 +766,28 @@ export class PgStore implements IStore {
     if (total > 20 * 1024 * 1024) throw new StoreError("Gorev basina 20MB siniri asiyor");
     const safe = sanitizeName(input.name);
     const attId = randomUUID();
-    fs.mkdirSync(this.attachmentsDir(taskId), { recursive: true });
-    fs.writeFileSync(path.join(this.attachmentsDir(taskId), `${attId}-${safe}`), buf);
     const meta: AttachmentMeta = { id: attId, name: safe, mime: input.mime || "application/octet-stream", size: buf.length };
+    await this.sql`insert into attachment_files (id, task_id, name, mime, bytes) values (${attId}, ${taskId}, ${safe}, ${meta.mime}, ${buf})`;
     const next = [...(task.attachments ?? []), meta];
     await this.sql`update tasks set attachments = ${this.sql.json(next)}, updated_at = ${nowIso()} where id = ${taskId}`;
-    return { ...meta, absPath: path.join(this.attachmentsDir(taskId), `${attId}-${safe}`) };
+    return meta;
   }
 
   async removeAttachment(taskId: string, attId: string): Promise<Task | undefined> {
     const task = await this.requireTask(taskId);
-    try {
-      const file = fs.readdirSync(this.attachmentsDir(taskId)).find((f2) => f2.startsWith(attId));
-      if (file) fs.unlinkSync(path.join(this.attachmentsDir(taskId), file));
-    } catch {}
+    await this.sql`delete from attachment_files where id = ${attId} and task_id = ${taskId}`;
     const next = (task.attachments ?? []).filter((a) => a.id !== attId);
     await this.sql`update tasks set attachments = ${this.sql.json(next)}, updated_at = ${nowIso()} where id = ${taskId}`;
     return this.getTask(taskId);
   }
 
-  async getAttachmentFile(taskId: string, attId: string): Promise<{ absPath: string; mime: string }> {
+  async getAttachmentFile(taskId: string, attId: string): Promise<{ mime: string; file?: string; bytes?: Buffer }> {
     const task = await this.requireTask(taskId);
     const att = (task.attachments ?? []).find((a) => a.id === attId);
     if (!att) throw new StoreError(`Ek bulunamadi: ${attId}`, 404);
-    const dir = path.join(this.dataDir, "attachments", taskId);
-    const file = fs.readdirSync(dir).find((f2) => f2.startsWith(attId));
-    if (!file) throw new StoreError(`Ek bulunamadi: ${attId}`, 404);
-    return { absPath: path.join(dir, file), mime: att.mime || "application/octet-stream" };
-  }
-
-  private purgeAttachments(taskId: string) {
-    try {
-      fs.rmSync(path.join(this.dataDir, "attachments", taskId), { recursive: true, force: true });
-    } catch {}
+    const rows = await this.sql`select bytes from attachment_files where id = ${attId} and task_id = ${taskId}`;
+    if (!rows[0]) throw new StoreError(`Ek icerigi bulunamadi: ${attId}`, 404);
+    return { mime: att.mime || "application/octet-stream", bytes: Buffer.from(rows[0].bytes as unknown as Uint8Array) };
   }
 
   async setAnalysis(taskId: string, analysis: string): Promise<Task> {

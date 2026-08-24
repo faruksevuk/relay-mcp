@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { PlanStatus, TaskStatus, AGENT_REGISTRY, type IStore } from "@relay/shared";
+import { PlanStatus, TaskStatus, AGENT_REGISTRY, type ActorCtx, type IStore } from "@relay/shared";
 import type { ConfigStore } from "./config.js";
 import { StoreError } from "./store.js";
 
@@ -18,8 +18,9 @@ function errText(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
 }
 
-export function buildMcpServer(store: IStore): McpServer {
+export function buildMcpServer(store: IStore, actor?: ActorCtx): McpServer {
   const server = new McpServer({ name: "relay", version: "0.4.0" });
+  const ctx = (): ActorCtx => ({ actorId: actor?.actorId });
 
   server.registerTool(
     "list_projects",
@@ -31,7 +32,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async () => {
       try {
-        const projects = await store.listProjects();
+        const projects = await store.listProjects(ctx());
         return json({ count: projects.length, projects });
       } catch (e) {
         return errText(String(e));
@@ -53,7 +54,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ name, description, repoPath }) => {
       try {
-        return json(await store.createProject({ name, description, repoPath }));
+        return json(await store.createProject({ name, description, repoPath }, ctx()));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -75,7 +76,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ projectId, status }) => {
       try {
-        const tasks = await store.listTasks({ projectId, status: status ?? "new" });
+        const tasks = await store.listTasks({ projectId, status: status ?? "new" }, ctx());
         const withProject = await Promise.all(
           tasks.map(async (t) => ({
             ...t,
@@ -106,7 +107,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ projectId, title, body, source }) => {
       try {
-        return json(await store.createTask({ projectId, title, body, source }));
+        return json(await store.createTask({ projectId, title, body, source }, ctx()));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -149,15 +150,18 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ taskId, title, summary, sections, affectedFiles, supersedesPlanId, mergedTaskIds }) => {
       try {
-        const plan = await store.createPlan({
-          taskId,
-          title,
-          summary,
-          sections,
-          affectedFiles,
-          supersedesPlanId,
-          mergedTaskIds,
-        });
+        const plan = await store.createPlan(
+          {
+            taskId,
+            title,
+            summary,
+            sections,
+            affectedFiles,
+            supersedesPlanId,
+            mergedTaskIds,
+          },
+          ctx()
+        );
         return json({
           plan,
           message:
@@ -210,7 +214,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ projectId, status }) => {
       try {
-        const plans = await store.listPlans({ projectId, status });
+        const plans = await store.listPlans({ projectId, status }, ctx());
         return json({ count: plans.length, plans });
       } catch (e) {
         return errText(String(e));
@@ -279,7 +283,7 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ projectId }) => {
       try {
-        const rows = await store.overview(projectId);
+        const rows = await store.overview(projectId, ctx());
         return json({ projects: rows });
       } catch (e) {
         return errText(String(e));
@@ -299,9 +303,41 @@ export function buildMcpServer(store: IStore): McpServer {
     },
     async ({ projectId }) => {
       try {
-        return json(await store.nextAction(projectId));
+        return json(await store.nextAction(projectId, ctx()));
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "whoami",
+    {
+      title: "Verify your Relay connection",
+      description:
+        "Sanity check after setup: returns the authenticated account scope and a per-project work summary. Call this right after configuring the MCP server to confirm the connection works before running /relay.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const rows = await store.overview(undefined, ctx());
+        const totals = rows.reduce(
+          (acc, r) => ({
+            newTasks: acc.newTasks + r.newTasks,
+            openPlans:
+              acc.openPlans + r.draftPlans + r.rejectedPlans + r.approvedPlans + r.inProgressPlans,
+          }),
+          { newTasks: 0, openPlans: 0 }
+        );
+        return json({
+          actorId: actor?.actorId ?? null,
+          mode: actor?.actorId ? "account-scoped" : "local",
+          projects: rows.length,
+          totals,
+          nextStep: "Call overview, then loop next_action until action=done (/relay).",
+        });
+      } catch (e) {
         return errText(String(e));
       }
     }

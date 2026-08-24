@@ -1,8 +1,8 @@
 // Supabase istemci iskeleti — calisma zamani gecisi icin hazir.
 // .env.local (repoya GIRMEZ):
-//   SUPABASE_URL=https://wrohrvjwtdtjalfigsdr.supabase.co
+//   SUPABASE_URL=https://<proje-ref>.supabase.co
 //   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-//   DATABASE_URL=postgresql://postgres:...@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
+//   DATABASE_URL=postgresql://postgres.<proje-ref>:...@aws-0-<bolge>.pooler.supabase.com:6543/postgres
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@relay/shared";
 

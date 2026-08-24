@@ -42,6 +42,7 @@ export class ConfigStore {
       return {
         schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
         roles: raw.roles ?? {},
+        triggers: raw.triggers ?? {},
       };
     } catch {
       return structuredClone(DEFAULT_CONFIG);

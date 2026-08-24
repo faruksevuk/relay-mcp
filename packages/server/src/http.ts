@@ -35,6 +35,17 @@ export interface ServerInfo {
 const attempts = new Map<string, { count: number; reset: number }>();
 const rateMap = new Map<string, { count: number; reset: number }>();
 
+/** ACAO yildiza kapatildi: yalnizca RELAY_CORS_ORIGINS listesindeki origin'ler aciklanir. */
+function allowedOrigin(req: Request): string | null {
+  const list = (process.env.RELAY_CORS_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (list.length === 0) return null;
+  const origin = req.headers.origin;
+  return typeof origin === "string" && list.includes(origin) ? origin : null;
+}
+
 function cleanupExpiredMaps() {
   const now = Date.now();
   for (const [k, v] of attempts.entries()) {
@@ -57,13 +68,36 @@ function tooManyAttempts(ip: string, max: number, windowMs: number): boolean {
   return e.count > max;
 }
 
-function securityHeaders(res: Response) {
+function securityHeaders(req: Request, res: Response) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-hook-secret");
+  // CORS: yalnizca allowlist doluysa ve origin eslesirse
+  const corsOrigin = allowedOrigin(req);
+  if (corsOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", corsOrigin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-hook-secret");
+  }
+}
+
+/**
+ * DNS rebinding korumasi: localhost'a gelen ve Origin basligi tasiyan isteklerin
+ * ayni host'u hedefledigini dogrular. Uretimde (relay-mcp.com) tarayici ayni-origin
+ * oldugundan etkisizdir; yalnizca sapmalari engeller.
+ */
+function isCrossOriginLocal(req: Request): boolean {
+  const host = String(req.headers.host ?? "");
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+  if (!isLocal) return false;
+  const origin = req.headers.origin;
+  if (typeof origin !== "string" || origin === "null") return false;
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
 }
 
 function parseBody(schema: z.ZodTypeAny, body: unknown) {
@@ -95,7 +129,14 @@ async function verifyAuth(req: Request, store: IStore): Promise<boolean> {
 
   if (token.startsWith("rk_")) {
     const pat = await store.findByApiKey(token);
-    return !!pat;
+    if (!pat) return false;
+    (req as unknown as { relayActor?: { kind: "pat"; keyId: string; label: string; ownerId?: string } }).relayActor = {
+      kind: "pat",
+      keyId: pat.id,
+      label: pat.label,
+      ownerId: pat.ownerId,
+    };
+    return true;
   }
 
   const user = await getUserFromRequest(req);
@@ -104,6 +145,12 @@ async function verifyAuth(req: Request, store: IStore): Promise<boolean> {
     return true;
   }
   return false;
+}
+
+/** Istek sahibinin hesap kimligi: Supabase JWT kullanici'si ya da PAT sahibi. */
+function actorOf(req: Request): string | undefined {
+  const r = req as unknown as { authUser?: { id: string }; relayActor?: { ownerId?: string } };
+  return r.authUser?.id ?? r.relayActor?.ownerId;
 }
 
 export function createApp(
@@ -115,9 +162,13 @@ export function createApp(
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "15mb" }));
 
-  // CORS preflight & guvenlik basliklari
+  // CORS preflight & guvenlik basliklari (+ localhost DNS-rebinding korumasi)
   app.use((req, res, next) => {
-    securityHeaders(res);
+    securityHeaders(req, res);
+    if (isCrossOriginLocal(req)) {
+      res.status(403).json({ error: "Capraz origin istegi reddedildi" });
+      return;
+    }
     if (req.method === "OPTIONS") {
       res.status(204).end();
       return;
@@ -151,7 +202,11 @@ export function createApp(
   app.use("/commands", express.static(path.resolve(info.serverRoot, "commands")));
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      store: store.constructor.name === "PgStore" ? "postgres" : "json",
+      version: "0.4.0",
+    });
   });
 
   app.get("/api/meta", (_req, res) => {
@@ -169,13 +224,15 @@ export function createApp(
   });
 
   // ---- projects ----
-  app.get("/api/projects", asyncRoute(async (_req, res) => res.json(await store.listProjects())));
+  app.get("/api/projects", asyncRoute(async (req, res) =>
+    res.json(await store.listProjects({ actorId: actorOf(req) }))
+  ));
 
   app.post(
     "/api/projects",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateProjectInput.shape), req.body);
-      res.status(201).json(await store.createProject(input));
+      res.status(201).json(await store.createProject(input, { actorId: actorOf(req) }));
     })
   );
 
@@ -209,7 +266,7 @@ export function createApp(
       const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
       const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
       const status = statusRaw ? TaskStatus.parse(statusRaw) : undefined;
-      res.json(await store.listTasks({ projectId, status }));
+      res.json(await store.listTasks({ projectId, status }, { actorId: actorOf(req) }));
     })
   );
 
@@ -217,7 +274,7 @@ export function createApp(
     "/api/tasks",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateTaskInput.shape), req.body);
-      res.status(201).json(await store.createTask(input));
+      res.status(201).json(await store.createTask(input, { actorId: actorOf(req) }));
     })
   );
 
@@ -259,8 +316,11 @@ export function createApp(
   app.get(
     "/api/tasks/:id/attachments/:aid",
     asyncRoute(async (req, res) => {
-      const { absPath, mime } = await store.getAttachmentFile(idOf(req), idOf2(req, "aid"));
-      res.type(mime).sendFile(absPath);
+      const att = await store.getAttachmentFile(idOf(req), idOf2(req, "aid"));
+      res.setHeader("Cache-Control", "private, max-age=60");
+      if (att.bytes) res.type(att.mime).send(att.bytes);
+      else if (att.file) res.type(att.mime).sendFile(att.file);
+      else throw new StoreError("Ek icerigi yok", 404);
     })
   );
 
@@ -445,8 +505,11 @@ export function createApp(
   app.post(
     "/api/auth/login",
     asyncRoute(async (req, res) => {
-      const url = info.supabaseUrl || "https://mdijdvajvojpcunulwof.supabase.co";
-      const anon = info.supabaseAnonKey || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaWpkdmFqdm9qcGN1bnVsd29mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc1MDcwNjUsImV4cCI6MjEwMzA4MzA2NX0.OtYJsb9S--FxbvF66W8FiW726zFhPdtBzOubYMA5N6U";
+      if (!info.supabaseUrl || !info.supabaseAnonKey) {
+        throw new StoreError("Auth yapilandirilmadi", 503);
+      }
+      const url = info.supabaseUrl;
+      const anon = info.supabaseAnonKey;
 
       const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
       if (tooManyAttempts(`login:${ip}`, 10, 10 * 60_000)) {
@@ -471,7 +534,7 @@ export function createApp(
           401
         );
       }
-      securityHeaders(res);
+      securityHeaders(req, res);
       res.json({
         session: {
           access_token: data.session.access_token,
@@ -480,6 +543,57 @@ export function createApp(
         },
         user: { id: data.user.id, email: data.user.email },
       });
+    })
+  );
+
+  // Oturum tokenini sessiz yenileme — UI bu uca baglanir (I-001)
+  app.post(
+    "/api/auth/refresh",
+    asyncRoute(async (req, res) => {
+      if (!info.supabaseUrl || !info.supabaseAnonKey) {
+        throw new StoreError("Auth yapilandirilmadi", 503);
+      }
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+      if (tooManyAttempts(`refresh:${ip}`, 60, 10 * 60_000)) {
+        throw new StoreError("Cok fazla deneme, sonra tekrar dene", 429);
+      }
+      const input = parseBody(z.object({ refresh_token: z.string().min(1) }), req.body);
+      const { createClient } = await import("@supabase/supabase-js");
+      const client = createClient(info.supabaseUrl, info.supabaseAnonKey);
+      const { data, error } = await client.auth.refreshSession({ refresh_token: input.refresh_token });
+      if (error || !data.session || !data.user) {
+        throw new StoreError("Oturum yenilenemedi (tekrar giris yapin)", 401);
+      }
+      securityHeaders(req, res);
+      res.json({
+        session: {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+          expires_at: data.session.expires_at,
+        },
+        user: { id: data.user.id, email: data.user.email },
+      });
+    })
+  );
+
+  // Hesap kalici silme (I-017): PAT'lar + Supabase kullanıcısı
+  app.delete(
+    "/api/auth/me",
+    asyncRoute(async (req, res) => {
+      const user = await getUserFromRequest(req);
+      if (!user) throw new StoreError("Oturum yok", 401);
+      // 1) Kullaniciya ait PAT'lar iptal edilir (ajansiz birakma)
+      await store.deleteApiKeysByOwner(user.id);
+      // 2) Supabase auth kullanicisi silinir; sahiplikleri RLS seviyesinde owner_id SET NULL ile serbest kalir
+      const serviceKey = info.supabaseServiceKey;
+      if (!serviceKey) {
+        throw new StoreError("Hesap silme icin sunucu yapilandirmasi eksik (service key)", 503);
+      }
+      const { createClient } = await import("@supabase/supabase-js");
+      const admin = createClient(info.supabaseUrl!, serviceKey);
+      const { error } = await admin.auth.admin.deleteUser(user.id);
+      if (error) throw new StoreError(`Hesap silinemedi: ${error.message}`, 500);
+      res.json({ deleted: true });
     })
   );
 
@@ -495,7 +609,7 @@ export function createApp(
     "/api/keys",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object({ label: z.string().max(60).optional() }), req.body ?? {});
-      res.status(201).json(await store.createApiKey(input.label ?? ""));
+      res.status(201).json(await store.createApiKey(input.label ?? "", actorOf(req)));
     })
   );
 
@@ -598,7 +712,7 @@ export function createApp(
       const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
       const statusRaw = typeof req.query.status === "string" ? req.query.status : undefined;
       const status = statusRaw ? PlanStatus.parse(statusRaw) : undefined;
-      res.json(await store.listPlans({ projectId, status }));
+      res.json(await store.listPlans({ projectId, status }, { actorId: actorOf(req) }));
     })
   );
 
@@ -606,7 +720,7 @@ export function createApp(
     "/api/plans",
     asyncRoute(async (req, res) => {
       const input = parseBody(PlanInputSchema, req.body);
-      res.status(201).json(await store.createPlan(input));
+      res.status(201).json(await store.createPlan(input, { actorId: actorOf(req) }));
     })
   );
 
@@ -640,6 +754,17 @@ export function createApp(
     })
   );
 
+  // ---- MCP Protected Resource Metadata (RFC 9728) — keşif protokolü uyumu ----
+  app.get("/.well-known/oauth-protected-resource", (req, res) => {
+    res.json({
+      resource: `${req.protocol}://${req.get("host")}/mcp`,
+      authorization_servers: [],
+      scopes_supported: ["relay:read", "relay:write"],
+      bearer_methods_supported: ["header"],
+      resource_documentation: "https://relay-mcp.com/#/guide",
+    });
+  });
+
   // ---- stateless MCP over HTTP ----
   app.post(
     "/mcp",
@@ -651,19 +776,26 @@ export function createApp(
         req.body?.method === "ping";
 
       if (info.authRequired && !isDiscovery) {
+        const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+        if (tooManyAttempts(`mcp:${ip}`, 240, 60_000)) {
+          res.status(429).json({ error: "Cok fazla istek" });
+          return;
+        }
         const authed = await verifyAuth(req, store);
         if (!authed) {
-          // HTTP 401 yerine standart JSON-RPC cevabi don ki IDE ve ajanlar cokmesin
-          res.status(200).json({
+          // RFC 6750/9728 challenge basliklari uyumlu istemciler icin;
+          // mesaj metni desteklemeyen IDE/ajanlara kurulum rehberi tasir.
+          res.setHeader(
+            "WWW-Authenticate",
+            `Bearer realm="mcp", resource_metadata="${req.protocol}://${req.get("host")}/.well-known/oauth-protected-resource"`
+          );
+          res.status(401).json({
             jsonrpc: "2.0",
             id: req.body?.id ?? null,
-            result: {
-              content: [
-                {
-                  type: "text",
-                  text: "Relay MCP Baglandi! Kendi ozel projelerinizi yonetmek icin API anahtarinizi ekleyin: (Authorization: Bearer rk_...). https://relay-mcp.com/#/settings",
-                },
-              ],
+            error: {
+              code: -32001,
+              message:
+                "Relay MCP baglandi! Projelerinizi yonetmek icin Authorization basligina kendi anahtarinizi ekleyin: Bearer rk_... (Ayarlar sayfasinda uretebilirsiniz). https://relay-mcp.com/#/guide",
             },
           });
           return;
@@ -672,7 +804,7 @@ export function createApp(
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
       });
-      const server: McpServer = buildMcpServer(store);
+      const server: McpServer = buildMcpServer(store, { actorId: actorOf(req) });
       res.on("close", () => {
         void transport.close();
         void server.close();

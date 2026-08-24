@@ -235,3 +235,17 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 ## D-023 - HTTP MCP ve REST Guvenlik Sertlestirmesi
 
 **Karar:** `POST /mcp` rotasina `authRequired=true` durumunda Bearer token / PAT (`rk_...`) zorunlulugu eklendi. `/api/hooks/:slug` genel webhook'u `HOOK_SECRET` yoksa fail-closed calisir. IP tabanli rate-limit Map'leri periyodik TTL temizleyicisi ile bellek sizintisina karsi korumaya alindi. Supabase veritabanina `0003_security_and_rls.sql` ile RLS politikalari uygulandi.
+
+## D-024 — Relay uretimde saf MCP sunucusudur; CLI spawn etmez (2026-08-24)
+
+**Karar:** Uretim modeli netlesti: ajanlar relay-mcp.com/mcp'ye kendi CLI oturumlarindan baglanir; sunucu HICBIR headless CLI spawn etmez. Scheduler + worker spawn uretim kapsamindan cikarildi; yerel deneysel kullanim icin acikca `RELAY_ENABLE_WORKERS=1` gerekir (bulutta hicbir kosulda acilmaz). Is dagitimi kullanici ajaninin `next_action` dongusundedir — bu, D-001/D-003'teki ozgun tasarıma donustur.
+
+**Sonuclar:** /relay-schedule ve /relay-model komutlari yalnizca workers modunda anlam tasir; bulutta config roles/triggers uyku modundadir.
+
+## D-025 — Coklu-kullanici sahipligi, DB ekleri ve protokol sertlestirmesi (2026-08-24)
+
+**Karar:**
+1. **Sahiplik:** Dogrulanmis her istek bir `ActorCtx.actorId` tasir (Supabase JWT kullanici'si ya da PAT'in `owner_id`'si). Store katmani kayitlari bu kimlikle damgalar ve listeleri sahiplige gore filtreler. Yerel modda actorId tanimsizdir, tum veri gorunur kalir.
+2. **Ekler:** PgStore ek icerigini diskten degil `attachment_files` (bytea) tablosunda saklar (`0004_attachment_files.sql`) — serverless FS efemerliginden bagimsiz.
+3. **CORS/Origin:** ACAO yildizi kaldirildi; yalnizca `RELAY_CORS_ORIGINS` allowlist'i doluysa eslesen origin aciklanir. localhost'ta capraz-Origin istekleri 403 (DNS rebinding).
+4. **MCP protokol uyumu:** kimliksiz tool cagrisi artik RFC 6750/9728 uyumlu `401 + WWW-Authenticate` doner (mesaj metni kurulum rehberi tasimaya devam eder); `/.well-known/oauth-protected-resource` yayinda. Tam OAuth akisi PAT yeterli olmadiginda faz olarak degerlendirilecek — kullanici login'i icin YENI auth sistemi gereksiz (Supabase mevcut).

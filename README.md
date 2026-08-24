@@ -26,9 +26,13 @@ Temil kural: **onay kapısı protokol seviyesinde** — `claim_task` yalnızca `
 | Sayfa | Yol | İçerik |
 |---|---|---|
 | Landing | `#/` | Akış özeti, sunucu durumu, hızlı CTA'lar |
+| Rehber | `#/guide` | Hepsi-bir-arada ajan kurulum promptu, playbook'lar, komut/araç referansı |
 | Projeler | `#/projects` | Proje kartları (ad, açıklama, repo yolu, istatistikler), ekle/düzenle/sil |
-| Pano | `#/board`, `#/board/:projeId` | Üç sütun: Görevler · Planlar·İnceleme · Uygulama; proje filtresi |
-| Ayarlar | `#/settings` | Sunucu bilgileri + **5 ajan için kopyala-hazır MCP config rehberi** + kullanım akışı |
+| Pano | `#/board`, `#/board/:projeId` | Görevler · Planlar·İnceleme · Uygulama · Tamamlananlar; proje filtresi |
+| Zamanlama | `#/schedule` | Serbest metin zamanlama kuralları (yalnızca workers modunda çalışır — D-024) |
+| Ayarlar | `#/settings` | Ajan kurulum promptları + PAT yönetimi + audit günlüğü |
+| Giriş/Kayıt | `#/login`, `#/register` | Supabase Auth (bulut modunda korumalı sayfalar için) |
+| Müşteri Portalı | `#/portal/:slug` | Herkese açık feedback formu (kategori + ekran görüntüsü) |
 
 ## Depo yapısı
 
@@ -82,7 +86,7 @@ Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için 
 4. **Uygulat:** *"Onaylı planı claim_task ile al, repoPath içinde uygula, bitince report_result gönder."*
    Görev otomatik `done` olur; değişen dosyalar/testler panoya düşer.
 
-## MCP Araçları (10)
+## MCP Araçları (15)
 
 | Araç | İşlev |
 |---|---|
@@ -90,12 +94,18 @@ Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için 
 | `add_project` | Yeni proje kaydı (ad, açıklama, repoPath) |
 | `list_tasks` | Ham görevler; her görevde proje bilgisi + repoPath gömülü |
 | `add_task` | Yeni ham görev/feedback (source alanı ileride whatsapp/widget için hazır) |
+| `update_task` | Görev düzenle/arşivle; ek kaldırma |
 | `submit_plan` | Bölümlü plan taslağı; `supersedesPlanId` ile revizyon zinciri |
 | `list_plans` | Plan listesi; reddedilenlerde `rejectionReason` içerir |
 | `claim_task` | Sadece `approved` planı alır → `in_progress`; plan+görev+proje döner |
 | `report_result` | `in_progress` → `done/failed`; done ise görev otomatik tamamlanır |
 | `overview` | Proje başına **sadece sayılar** — orchestrator context'i şişirmeden haritayı görür |
-| `next_action` | Önceliklendirilmiş **tek iş paketi**; ajan döngüde bunu takip eder (`continue→apply→replan→plan→done`) |
+| `next_action` | Önceliklendirilmiş **tek iş paketi**; ajan döngüde bunu takip eder (`continue→apply→replan→kb_onboard→plan→done`) |
+| `kb_get` / `kb_put` | Proje bilgi tabanı oku/yaz (`.relay/kb`) — self-healing RAG |
+| `analyze_task` | Görev yorumunu önbelleğe al (görsel bir kez okunur) |
+| `whoami` | Kurulum sonrası bağlantı/hesap teyidi + iş özeti |
+
+> Bulutta (`AUTH_REQUIRED=true`) tüm araçlar PAT sahibinin hesabına göre kapsamlanır.
 
 ## Komutlar ve Orkestrasyon
 
@@ -104,8 +114,8 @@ Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için 
 | /relay | Tam akis: planla/uygula/bildir |
 | /relay-prepare | Proje kaydet + KB olustur (this = bulunulan klasor) |
 | /relay-status | Durum raporu |
-| /relay-schedule | Zamanlama yonetimi |
-| /relay-model | Planner/apply ajan+model atamasi |
+| /relay-schedule | Zamanlama yonetimi (yalnizca workers modu — D-024) |
+| /relay-model | Planner/apply ajan+model atamasi (yalnizca workers modu — D-024) |
 
 ### /relay detayi
 

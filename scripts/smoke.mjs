@@ -164,6 +164,30 @@ try {
   assert.equal(badTask.status, 400, "projessiz gorev 400 olmali");
   console.log("✓ proje + görev oluşturuldu, doğrulama 400");
 
+  // ---------- 1b: PAT sozlesmesi + yeni uc noktalar ----------
+  const keyRes = await fetch(`${BASE}/api/keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label: "smoke-anahtar" }),
+  });
+  assert.equal(keyRes.status, 201, "anahtar olusturma 201 olmali");
+  const createdKey = await keyRes.json();
+  assert.match(createdKey.key, /^rk_/, "anahtar rk_ ile baslamali");
+  assert.equal(createdKey.label, "smoke-anahtar", "label alinmali");
+  const keysList = await (await fetch(`${BASE}/api/keys`)).json();
+  const foundKey = keysList.find((k) => k.id === createdKey.id);
+  assert.ok(foundKey?.keyPrefix?.startsWith("rk_"), "liste keyPrefix icermeli");
+  assert.ok(!("key" in foundKey), "liste tam anahtari SIZDIRMAMALI");
+  const prm = await fetch(`${BASE}/.well-known/oauth-protected-resource`);
+  assert.equal(prm.status, 200, "PRM dokumu yayinda olmali");
+  const refreshProbe = await fetch(`${BASE}/api/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: "x" }),
+  });
+  assert.notEqual(refreshProbe.status, 404, "/api/auth/refresh rotasi mevcut olmali");
+  console.log("✓ PAT sözleşmesi (label+keyPrefix) · PRM dokümü · refresh rotası");
+
   // ---------- 2: stdio MCP — plan uretimi ----------
   let client = new McpClient();
   await initClient(client);
@@ -185,10 +209,15 @@ try {
     "kb_get",
     "kb_put",
     "analyze_task",
+    "whoami",
   ]) {
     assert.ok(toolNames.includes(expected), `tool eksik: ${expected}`);
   }
-  console.log("✓ 14 araç kayıtlı");
+  console.log("✓ 15 araç kayıtlı");
+
+  const who = JSON.parse((await callTool(client, "whoami")).content[0].text);
+  assert.equal(who.mode, "local", "yerel modda whoami local demeli");
+  assert.equal(who.projects, 1, "whoami proje sayisini gormeli");
 
   const listedTasks = JSON.parse((await callTool(client, "list_tasks")).content[0].text);
   assert.equal(listedTasks.count, 2, "yeni gorevler gorunmeli");

@@ -1,3 +1,16 @@
+## v0.11 — Uretim sertlestirmesi: sahiplik, DB ekleri, protokol uyumu (2026-08-24)
+
+- ✅ **Faz 0 P0'lar kapandi**: `/api/auth/refresh` rota eklendi (sessiz token yenileme artik calisir); ConfigStore `triggers` persist; hardcoded Supabase degerleri koddan silindi (yalnizca env).
+- ✅ **PAT ekranı onarıldı**: Ayarlar `{label}` gonderir, yanitin `key` alanini okur, listede `keyPrefix` + `label` gosterir; yeni anahtar `relay_active_key` akisina baglandi.
+- ✅ **Sahiplik (ActorCtx)**: REST ve HTTP-MCP istekleri hesaba/PAT sahibine baglanir; store damga + filtre yapar. Yerel mod davranisi degismedi.
+- ✅ **Ekler DB'de**: PgStore `attachment_files` (bytea, `0004`) — Vercel efemer FS veri kaybi kapatildi.
+- ✅ **Guvenlik**: CORS allowlist (`RELAY_CORS_ORIGINS`), localhost Origin dogrulamasi, `/mcp` 401+WWW-Authenticate+rate limit, PRM dokumu (`/.well-known/oauth-protected-resource`), gercek hesap silme ucu (`DELETE /api/auth/me`, PAT'larla birlikte).
+- ✅ **PgStore paritesi**: nextAction'a kb_onboard + relatedContext + analyze_task paketi geldi; olü kod temizligi; updateTask imzasi IStore ile ayni.
+- ✅ **whoami MCP araci** (15. arac): ajan kurulum sonrasi baglanti/hesap teyidi.
+- ✅ **D-024**: scheduler/spawn uretim kapsami disi (`RELAY_ENABLE_WORKERS=1` yerel deneysel bayrak).
+
+- ✅ **Frontend v2 — sıfırdan tasarım sistemi** ("sıcak verimli", koyu-öncelikli; PRODUCT.md + DESIGN.md sözleşmesi): OKLCH token seti, emoji yerine 30'luk stroke ikon seti, native `<dialog>` modalları (odak tuzağı + Esc), ⌘K komut paleti, toast bildirimleri (alert() kaldırıldı), durum pill'leri, iskelet/boş-durum dili, landing ürün-kanıtı düzenine çekildi (pipeline şeması + etkileşimli demo). Sıfır yeni bağımlılık; fontlar sistem stack (0 ağ isteği); CSS 33KB → 7.1KB gzip.
+
 ## v0.10 — Portal v2, zamanlama sayfasi, stabilite (paralel ajan batch'i)
 
 - ✅ Portal v2: kategori etiketleri, Ctrl+V ekran goruntusu yapistirma, surukle-birak ekleme

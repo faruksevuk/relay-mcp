@@ -34,10 +34,21 @@ export const AuditEntry = z.object({
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
 
+/**
+ * Istek sahibi baglami. Bulutta (AUTH_REQUIRED=true) her istek bir hesaba/PAT'a
+ * baglanir; store katmani veriyi bu sahiplige gore damgalar ve filtreler.
+ * Yerel tek-kullanim modunda actorId tanimsizdir ve tum veri gorunur kalir.
+ */
+export interface ActorCtx {
+  actorId?: string;
+}
+
 export const ApiKeyEntry = z.object({
   id: z.string(),
   label: z.string(),
   key: z.string().optional(),
+  keyPrefix: z.string().optional(),
+  ownerId: z.string().optional(),
   createdAt: z.string(),
 });
 export type ApiKeyEntry = z.infer<typeof ApiKeyEntry>;
@@ -223,22 +234,22 @@ export function canTransition(from: PlanStatus, to: PlanStatus): boolean {
 export interface IStore {
   readonly dataDir: string;
   onTaskCreated?: (task: { id: string; projectId: string }) => void;
-  listProjects(): Promise<Project[]>;
+  listProjects(ctx?: ActorCtx): Promise<Project[]>;
   getProject(id: string): Promise<Project | undefined>;
-  createProject(input: CreateProjectInput): Promise<Project>;
+  createProject(input: CreateProjectInput, ctx?: ActorCtx): Promise<Project>;
   updateProject(id: string, patch: UpdateProjectInput): Promise<Project>;
   deleteProject(id: string): Promise<boolean>;
 
-  listTasks(filter?: { projectId?: string; status?: TaskStatus }): Promise<Task[]>;
+  listTasks(filter?: { projectId?: string; status?: TaskStatus }, ctx?: ActorCtx): Promise<Task[]>;
   getTask(id: string): Promise<Task | undefined>;
-  createTask(input: CreateTaskInput): Promise<Task>;
+  createTask(input: CreateTaskInput, ctx?: ActorCtx): Promise<Task>;
   updateTask(id: string, patch: z.infer<typeof UpdateTaskInput>): Promise<Task>;
   deleteTask(id: string): Promise<boolean>;
   setAnalysis(taskId: string, analysis: string): Promise<Task>;
 
-  listPlans(filter?: { projectId?: string; status?: PlanStatus }): Promise<Plan[]>;
+  listPlans(filter?: { projectId?: string; status?: PlanStatus }, ctx?: ActorCtx): Promise<Plan[]>;
   getPlan(id: string): Promise<Plan | undefined>;
-  createPlan(input: PlanInput): Promise<Plan>;
+  createPlan(input: PlanInput, ctx?: ActorCtx): Promise<Plan>;
   updatePlan(id: string, patch: z.infer<typeof UpdatePlanInput>): Promise<Plan>;
   transitionPlan(id: string, to: PlanStatus, reason?: string): Promise<Plan>;
   claimTask(id: string): Promise<{ plan: Plan; task: Task; project: Project }>;
@@ -248,10 +259,11 @@ export interface IStore {
   ): Promise<Plan>;
   deletePlan(id: string): Promise<boolean>;
 
-  listApiKeys(): Promise<Array<{ id: string; label: string; createdAt: string }>>;
-  createApiKey(label: string): Promise<{ id: string; label: string; key: string; createdAt: string }>;
+  listApiKeys(): Promise<Array<{ id: string; label: string; keyPrefix?: string; createdAt: string }>>;
+  createApiKey(label: string, ownerId?: string): Promise<{ id: string; label: string; keyPrefix: string; key: string; createdAt: string }>;
   deleteApiKey(id: string): Promise<boolean>;
-  findByApiKey(key: string): Promise<{ id: string; label: string } | null>;
+  deleteApiKeysByOwner(ownerId: string): Promise<number>;
+  findByApiKey(key: string): Promise<{ id: string; label: string; ownerId?: string } | null>;
 
   listAudit(limit?: number): Promise<AuditEntry[]>;
   setPortal(projectId: string, enabled: boolean): Promise<Project | undefined>;
@@ -261,9 +273,10 @@ export interface IStore {
   addAttachment(
     taskId: string,
     input: { name: string; mime: string; dataBase64: string }
-  ): Promise<AttachmentMeta & { absPath: string }>;
+  ): Promise<AttachmentMeta & { absPath?: string }>;
   removeAttachment(taskId: string, attId: string): Promise<Task | undefined>;
-  getAttachmentFile(taskId: string, attId: string): Promise<{ absPath: string; mime: string }>;
+  /** Dosyayi okunabilir formda dondurur: yerel depoda `file` (yol), DB deposunda `bytes`. */
+  getAttachmentFile(taskId: string, attId: string): Promise<{ mime: string; file?: string; bytes?: Buffer }>;
 
   acquireLock(projectId: string, minutes?: number): Promise<{ token: string } | { busy: true; until?: string }>;
   releaseLock(projectId: string, token: string): Promise<boolean>;
@@ -272,7 +285,7 @@ export interface IStore {
   kbRead(projectId: string, key: string): Promise<string | null>;
   kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }>;
 
-  overview(projectId?: string): Promise<Array<{
+  overview(projectId?: string, ctx?: ActorCtx): Promise<Array<{
     projectId: string;
     name: string;
     repoPath: string;
@@ -284,7 +297,7 @@ export interface IStore {
     donePlans: number;
     failedPlans: number;
   }>>;
-  nextAction(projectId?: string): Promise<Record<string, unknown>>;
+  nextAction(projectId?: string, ctx?: ActorCtx): Promise<Record<string, unknown>>;
 }
 
 export * from "./agentRegistry.js";

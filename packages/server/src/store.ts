@@ -9,6 +9,7 @@ import {
   PlanStatus,
   TaskStatus,
   canTransition,
+  type ActorCtx,
   type IStore,
   type Project,
   type Task,
@@ -50,6 +51,7 @@ const DbSchema = z.object({
         id: z.string(),
         label: z.string(),
         key: z.string(),
+        ownerId: z.string().optional(),
         createdAt: z.string(),
       })
     )
@@ -217,9 +219,12 @@ export class Store implements IStore {
 
   // ================= Projects =================
 
-  async listProjects(): Promise<Project[]> {
+  async listProjects(ctx?: ActorCtx): Promise<Project[]> {
     this.ensureFresh();
-    return [...this.data.projects];
+    const rows = ctx?.actorId
+      ? this.data.projects.filter((p) => !p.ownerId || p.ownerId === ctx.actorId)
+      : this.data.projects;
+    return [...rows];
   }
 
   async getProject(id: string): Promise<Project | undefined> {
@@ -233,7 +238,7 @@ export class Store implements IStore {
     return p;
   }
 
-  async createProject(input: CreateProjectInput): Promise<Project> {
+  async createProject(input: CreateProjectInput, ctx?: ActorCtx): Promise<Project> {
     this.ensureFresh();
     const ts = nowIso();
     const project: Project = {
@@ -241,6 +246,7 @@ export class Store implements IStore {
       name: input.name.trim(),
       description: input.description ?? "",
       repoPath: input.repoPath ?? "",
+      ...(ctx?.actorId ? { ownerId: ctx.actorId } : {}),
       createdAt: ts,
       updatedAt: ts,
     };
@@ -276,9 +282,10 @@ export class Store implements IStore {
 
   // ================= Tasks =================
 
-  async listTasks(filter?: { projectId?: string; status?: TaskStatus }): Promise<Task[]> {
+  async listTasks(filter?: { projectId?: string; status?: TaskStatus }, ctx?: ActorCtx): Promise<Task[]> {
     this.ensureFresh();
     let tasks = this.data.tasks;
+    if (ctx?.actorId) tasks = tasks.filter((t) => !t.ownerId || t.ownerId === ctx.actorId);
     if (filter?.projectId) tasks = tasks.filter((t) => t.projectId === filter.projectId);
     if (filter?.status) tasks = tasks.filter((t) => t.status === filter.status);
     return [...tasks];
@@ -295,7 +302,7 @@ export class Store implements IStore {
     return t;
   }
 
-  async createTask(input: CreateTaskInput): Promise<Task> {
+  async createTask(input: CreateTaskInput, ctx?: ActorCtx): Promise<Task> {
     this.ensureFresh();
     this.requireProject(input.projectId);
     const ts = nowIso();
@@ -306,6 +313,7 @@ export class Store implements IStore {
       body: input.body ?? "",
       source: input.source ?? "manual",
       status: "new" as TaskStatus,
+      ...(ctx?.actorId ? { ownerId: ctx.actorId } : {}),
       createdAt: ts,
       updatedAt: ts,
     };
@@ -340,9 +348,10 @@ export class Store implements IStore {
 
   // ================= Plans =================
 
-  async listPlans(filter?: { projectId?: string; status?: PlanStatus }): Promise<Plan[]> {
+  async listPlans(filter?: { projectId?: string; status?: PlanStatus }, ctx?: ActorCtx): Promise<Plan[]> {
     this.ensureFresh();
     let plans = this.data.plans;
+    if (ctx?.actorId) plans = plans.filter((p) => !p.ownerId || p.ownerId === ctx.actorId);
     if (filter?.projectId) plans = plans.filter((p) => p.projectId === filter.projectId);
     if (filter?.status) plans = plans.filter((p) => p.status === filter.status);
     return [...plans].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -359,7 +368,7 @@ export class Store implements IStore {
     return p;
   }
 
-  async createPlan(input: CreatePlanInput): Promise<Plan> {
+  async createPlan(input: CreatePlanInput, ctx?: ActorCtx): Promise<Plan> {
     this.ensureFresh();
     const task = this.requireTask(input.taskId);
     const project = this.requireProject(task.projectId);
@@ -397,6 +406,7 @@ export class Store implements IStore {
       supersedesPlanId: input.supersedesPlanId,
       ...(mergedTaskIds.length ? { mergedTaskIds } : {}),
       status: "draft" as PlanStatus,
+      ...(ctx?.actorId ? { ownerId: ctx.actorId } : {}),
       createdAt: ts,
       updatedAt: ts,
     };
@@ -505,31 +515,53 @@ export class Store implements IStore {
 
   // ================= Audit + Portal =================
   // ================= Personal Access Tokens (rk_...) =================
-  async listApiKeys(): Promise<Array<{ id: string; label: string; createdAt: string }>> {
+  async listApiKeys(): Promise<Array<{ id: string; label: string; keyPrefix?: string; createdAt: string }>> {
     this.ensureFresh();
-    return this.data.apiKeys.map(({ id, label, createdAt }) => ({ id, label, createdAt }));
+    return this.data.apiKeys.map((k) => ({
+      id: k.id,
+      label: k.label,
+      keyPrefix: k.key.slice(0, 11),
+      createdAt: k.createdAt,
+    }));
   }
 
-  async createApiKey(label: string): Promise<{ id: string; label: string; key: string; createdAt: string }> {
+  async createApiKey(label: string, ownerId?: string): Promise<{ id: string; label: string; keyPrefix: string; key: string; createdAt: string }> {
     this.ensureFresh();
     const key = `rk_${randomUUID().replace(/-/g, "")}`;
-    const entry = { id: randomUUID(), label: label.trim() || "anahtar", key, createdAt: nowIso() };
+    const entry = {
+      id: randomUUID(),
+      label: label.trim() || "anahtar",
+      key,
+      ...(ownerId ? { ownerId } : {}),
+      createdAt: nowIso(),
+    };
     this.data.apiKeys.push(entry);
     this.save();
-    return entry;
+    return { id: entry.id, label: entry.label, keyPrefix: key.slice(0, 11), key, createdAt: entry.createdAt };
   }
 
   async deleteApiKey(id: string): Promise<boolean> {
     this.ensureFresh();
+    const before = this.data.apiKeys.length;
     this.data.apiKeys = this.data.apiKeys.filter((k) => k.id !== id);
+    if (this.data.apiKeys.length === before) return false;
     this.save();
     return true;
   }
 
-  async findByApiKey(key: string): Promise<{ id: string; label: string } | null> {
+  async deleteApiKeysByOwner(ownerId: string): Promise<number> {
+    this.ensureFresh();
+    const keep = this.data.apiKeys.filter((k) => k.ownerId !== ownerId);
+    const removed = this.data.apiKeys.length - keep.length;
+    this.data.apiKeys = keep;
+    if (removed > 0) this.save();
+    return removed;
+  }
+
+  async findByApiKey(key: string): Promise<{ id: string; label: string; ownerId?: string } | null> {
     this.ensureFresh();
     const found = this.data.apiKeys.find((k) => k.key === key);
-    return found ? { id: found.id, label: found.label } : null;
+    return found ? { id: found.id, label: found.label, ownerId: found.ownerId } : null;
   }
 
   /** Planlama paketleri icin kisaltilmis KB icerigi (token ekonomisi) */
@@ -643,7 +675,7 @@ export class Store implements IStore {
     return task;
   }
 
-  async getAttachmentFile(taskId: string, attId: string): Promise<{ absPath: string; mime: string }> {
+  async getAttachmentFile(taskId: string, attId: string): Promise<{ mime: string; file?: string }> {
     this.ensureFresh();
     const task = this.requireTask(taskId);
     const att = (task.attachments ?? []).find((a) => a.id === attId);
@@ -651,7 +683,7 @@ export class Store implements IStore {
     const dir = this.attachmentsDir(taskId);
     const file = fs.readdirSync(dir).find((f) => f.startsWith(attId));
     if (!file) throw new StoreError(`Ek dosyasi diskte yok: ${attId}`, 404);
-    return { absPath: path.join(dir, file), mime: att.mime };
+    return { mime: att.mime, file: path.join(dir, file) };
   }
 
   async setAnalysis(taskId: string, analysis: string): Promise<Task> {
@@ -752,7 +784,7 @@ export class Store implements IStore {
   // ================= Orkestrasyon =================
 
   /** Proje basina kompakt sayilar — orchestrator context'in şişmemesi için içerik yüklemez. */
-  async overview(projectId?: string): Promise<Array<{
+  async overview(projectId?: string, ctx?: ActorCtx): Promise<Array<{
     projectId: string;
     name: string;
     repoPath: string;
@@ -765,7 +797,9 @@ export class Store implements IStore {
     failedPlans: number;
   }>> {
     this.ensureFresh();
+    const visible = new Set((await this.listProjects(ctx)).map((p) => p.id));
     return this.data.projects
+      .filter((p) => visible.has(p.id))
       .filter((p) => !projectId || p.id === projectId)
       .map((p) => {
         const tasks = this.data.tasks.filter((t) => t.projectId === p.id);
@@ -790,9 +824,10 @@ export class Store implements IStore {
    * Sunucu tarafindan önceliklendirilmis TEK iş paketi döner.
    * Ajan context ekonomisi için bu aracı döngüde kullanır: continue -> apply -> replan -> plan.
    */
-  async nextAction(projectId?: string): Promise<Record<string, unknown>> {
+  async nextAction(projectId?: string, ctx?: ActorCtx): Promise<Record<string, unknown>> {
     this.ensureFresh();
-    const inScope = (id: string) => !projectId || id === projectId;
+    const visibleProjects = new Set((await this.listProjects(ctx)).map((p) => p.id));
+    const inScope = (id: string) => visibleProjects.has(id) && (!projectId || id === projectId);
 
     // 1) Yarım kalan is: once tamamlansin
     const busy = this.data.plans.find(
