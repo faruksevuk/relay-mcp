@@ -1,82 +1,45 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AGENT_REGISTRY } from "@relay/shared";
 import { navigate } from "../router";
 import { getSession } from "../session";
 import { CopyButton } from "../components/Modal";
 
-const DEMO_STEPS = [
+const JIRA_VS_RELAY = [
   {
-    id: "feedback",
-    badge: "1. Adım",
-    title: "Ham Feedback & Görev Girişi",
-    subtitle: "Müşteriden veya ekibinizden gelen ham istek, hata bildirimi veya ekran görüntüsü Relay'e düşer.",
-    preview: {
-      type: "task",
-      title: "Karanlık modda buton kontrastı yetersiz kalıyor",
-      body: "Kullanıcı bildirimi: Ayarlar sayfasında koyu temaya geçildiğinde birincil butonların yazısı zor okunuyor. Kontrast oranının WCAG AA standardına yükseltilmesi gerekiyor.",
-      source: "Müşteri Portalı",
-      meta: "1 ek yüklendi (screenshot.png)",
-    },
+    feature: "Görev / İstek Toplama",
+    jira: "Hantal formlar, onlarca doldurulması zorunlu alan",
+    relay: "Müşteri veya ekipten ham metin + ekran görüntüsü (sıfır sürtünme)",
   },
   {
-    id: "plan",
-    badge: "2. Adım",
-    title: "AI Proje Hafızasıyla Plan Üretir",
-    subtitle: "Ajan .relay/kb hafızasından bağlamı alır, ilgili dosyaları koddan teyit eder ve bölümlü taslak plan sunar.",
-    preview: {
-      type: "plan",
-      title: "Plan: Koyu Tema Buton Kontrast Optimizasyonu",
-      summary: "styles.css ve tema değişkenlerinde buton renk tonu ve metin gölgesi güncellenecektir.",
-      sections: [
-        { title: "Çözüm Yaklaşımı", body: "--accent rengi #7c8cff yerine karanlık modda #93a2ff kontrastına çekilecek." },
-        { title: "Etkilenecek Alanlar", body: "packages/ui/src/styles.css, packages/ui/src/components/Button.tsx" },
-        { title: "Doğrulama", body: "Lighthouse erişilebilirlik kontrast denetimi ve smoke test koşulacak." },
-      ],
-    },
+    feature: "Planlama & Çözüm Üretimi",
+    jira: "Geliştirici veya ürün yöneticisi saatlerce plan yazar",
+    relay: "AI proje hafızasını (.relay/kb) okur, koddan teyit edip bölümlü plan üretir",
   },
   {
-    id: "approve",
-    badge: "3. Adım",
-    title: "İnsan Onay Kapısı (Pano)",
-    subtitle: "Yönetici panodan planı inceler. İsterse düzenler, isterse red sebebiyle revizyon ister veya tek tıkla onaylar.",
-    preview: {
-      type: "approval",
-      status: "İnceleme Bekliyor (Draft)",
-      actions: ["✓ Onayla (Approve)", "✕ Reddet & Revize İste", "✎ Düzenle"],
-      note: "Güvenlik Kuralı: İnsan onayı verilmeden hiçbir ajan projede kod değişikliği yapamaz.",
-    },
+    feature: "İnsan Onay & Karar Mekanizması",
+    jira: "Slack/Toplantı onayları, kaybolan kararlar",
+    relay: "Pano üzerinde tek tıkla onay/red (onaysız kod yazımı kilitlidir)",
   },
   {
-    id: "apply",
-    badge: "4. Adım",
-    title: "Ajan Onaylı Planı Uygular",
-    subtitle: "Onaylanan planı Cursor / Claude Code claim_task ile üstlenir, repoda kodu yazar, test eder ve sonucu bildirir.",
-    preview: {
-      type: "result",
-      outcome: "done",
-      summary: "Değişiklik uygulandı. Kontrast oranı 4.8:1 seviyesine çıkarıldı, build ve smoke test yeşil geçti.",
-      changedFiles: ["packages/ui/src/styles.css"],
-      testsRun: ["npm run build (passed)", "npm run smoke (passed)"],
-    },
+    feature: "Kodu Uygulama & Geliştirme",
+    jira: "Bileti geliştirici manuel olarak repoda açar ve yazar",
+    relay: "Ajan (Cursor/Claude Code) onaylı planı MCP ile çeker ve repoda uygular",
+  },
+  {
+    feature: "Proje Hafızası & RAG",
+    jira: "Dağınık wiki ve Confluence sayfaları (güncelliğini yitirir)",
+    relay: "Kendini iyileştiren .relay/kb dokümanları repoda kodla birlikte yaşar",
   },
 ];
 
 export function Landing() {
   const session = getSession();
-  const [activeStep, setActiveStep] = useState(0);
   const [selectedAgent, setSelectedAgent] = useState("cursor");
-
-  // Demo step auto-rotation
-  useEffect(() => {
-    const iv = setInterval(() => {
-      setActiveStep((prev) => (prev + 1) % DEMO_STEPS.length);
-    }, 6000);
-    return () => clearInterval(iv);
-  }, []);
+  const [interactiveTab, setInteractiveTab] = useState<"board" | "plan" | "diff">("board");
+  const [demoApproved, setDemoApproved] = useState(false);
 
   const currentAgent = AGENT_REGISTRY.find((a) => a.id === selectedAgent) ?? AGENT_REGISTRY[0];
 
-  // Quick MCP configs (Cloud endpoint & local)
   const cloudMcpJson = JSON.stringify(
     {
       mcpServers: {
@@ -92,46 +55,33 @@ export function Landing() {
     2
   );
 
-  const localMcpJson = JSON.stringify(
-    {
-      mcpServers: {
-        relay: {
-          command: "node",
-          args: ["/path/to/relay/packages/server/dist/index.js", "mcp", "--data", "./.data"],
-        },
-      },
-    },
-    null,
-    2
-  );
-
   const quickPrompt = `Aşağıdaki MCP sunucusunu ${currentAgent.name} kurulumuma ekle ve overview aracıyla çalıştığını doğrula:\n\nConfig:\n${cloudMcpJson}`;
   const relayRunPrompt = `Relay orkestrasyonunu başlat:\n1. overview ile işleri listele\n2. next_action döngüsüyle plan üret veya onaylı işleri uygula\n3. /relay`;
 
   return (
     <div className="page wide landing-page">
       {/* ---------- HERO SECTION ---------- */}
-      <section className="hero" style={{ textAlign: "center", padding: "48px 0 24px" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 14px", borderRadius: 99, background: "rgba(124, 140, 255, 0.12)", border: "1px solid rgba(124, 140, 255, 0.25)", marginBottom: 20 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--accent)" }}>
-            ✨ AI Ajanları İçin İnsan Onaylı Orkestrasyon Platformu
+      <section className="hero" style={{ textAlign: "center", padding: "40px 0 20px" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "7px 16px", borderRadius: 99, background: "rgba(99, 102, 241, 0.15)", border: "1px solid rgba(99, 102, 241, 0.35)", marginBottom: 20 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--accent-light)" }}>
+            ⚡ AI Ajanları İçin İnsan Onaylı "Next-Gen Jira" Platformu
           </span>
         </div>
 
-        <h1 style={{ margin: "0 auto 16px", maxWidth: 840, fontSize: "clamp(32px, 5vw, 48px)", fontWeight: 900, lineHeight: 1.15 }}>
-          Ham Feedback'i AI Planına, <br />
-          <em>Onaylı Planı Canlı Koda</em> Dönüştürün.
+        <h1 style={{ margin: "0 auto 18px", maxWidth: 900, fontWeight: 900, lineHeight: 1.1 }}>
+          AI Ajanlarınızla Birlikte Çalışın. <br />
+          <em>Kontrolü Asla Elden Bırakmayın.</em>
         </h1>
 
-        <p className="hero-sub" style={{ margin: "0 auto 28px", maxWidth: 680, fontSize: 17, lineHeight: 1.6 }}>
-          Ajanların doğrudan ve kontrolsüzce kodunuzu değiştirmesine izin vermeyin. Relay ile AI görevleri yapılandırılmış planlara dönüştürür; siz panodan inceler ve tek tıkla onaylarsınız.
+        <p className="hero-sub" style={{ margin: "0 auto 28px", maxWidth: 740, fontSize: 18, lineHeight: 1.6 }}>
+          Ajanların doğrudan ve kontrolsüzce kodunuzu değiştirmesine izin vermeyin. Relay; ham geri bildirimleri yapılandırılmış AI planlarına dönüştürür. Siz panodan inceler ve tek tıkla onaylarsınız; ajan onaylı planı reponuzda güvenle uygular.
         </p>
 
-        <div className="hero-cta" style={{ justifyContent: "center", gap: 12 }}>
+        <div className="hero-cta" style={{ justifyContent: "center", gap: 14 }}>
           {!session ? (
             <>
               <button className="btn primary big" onClick={() => navigate("register")}>
-                🚀 Ücretsiz Başla
+                🚀 Ücretsiz Hesap Oluştur
               </button>
               <button className="btn ghost big" onClick={() => navigate("login")}>
                 Giriş Yap
@@ -139,7 +89,7 @@ export function Landing() {
             </>
           ) : (
             <button className="btn primary big" onClick={() => navigate("board")}>
-              📋 Panoya Git
+              📋 Pano'ya Git
             </button>
           )}
           <button className="btn ghost big" onClick={() => navigate("guide")}>
@@ -147,148 +97,294 @@ export function Landing() {
           </button>
         </div>
 
+        {/* Live Metrics Strip */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, maxWidth: 880, margin: "40px auto 0" }}>
+          <div className="card" style={{ padding: "14px", textAlign: "center" }}>
+            <span style={{ fontSize: 24, fontWeight: 900, color: "var(--accent-light)", display: "block" }}>0</span>
+            <span className="muted small" style={{ fontWeight: 600 }}>Yetkisiz Kod Değişikliği</span>
+          </div>
+          <div className="card" style={{ padding: "14px", textAlign: "center" }}>
+            <span style={{ fontSize: 24, fontWeight: 900, color: "var(--ok)", display: "block" }}>14+</span>
+            <span className="muted small" style={{ fontWeight: 600 }}>MCP Orkestrasyon Aracı</span>
+          </div>
+          <div className="card" style={{ padding: "14px", textAlign: "center" }}>
+            <span style={{ fontSize: 24, fontWeight: 900, color: "var(--warn)", display: "block" }}>7+</span>
+            <span className="muted small" style={{ fontWeight: 600 }}>AI IDE / CLI Desteği</span>
+          </div>
+          <div className="card" style={{ padding: "14px", textAlign: "center" }}>
+            <span style={{ fontSize: 24, fontWeight: 900, color: "var(--accent-2)", display: "block" }}>100%</span>
+            <span className="muted small" style={{ fontWeight: 600 }}>İnsan Onay Güvencesi</span>
+          </div>
+        </div>
+
         {/* Supported Agent Logos Strip */}
-        <div style={{ marginTop: 36 }}>
-          <p className="muted small" style={{ marginBottom: 14, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-            Tüm Favori AI IDE ve CLI Ajanlarınızla Uyumlu
+        <div style={{ marginTop: 44 }}>
+          <p className="muted small" style={{ marginBottom: 14, letterSpacing: "0.05em", textTransform: "uppercase", fontWeight: 700 }}>
+            Tüm Popüler AI Geliştirme Araçlarıyla Doğrudan Entegre
           </p>
-          <div className="landing-logos" style={{ justifyContent: "center", gap: 28 }}>
+          <div className="landing-logos" style={{ justifyContent: "center", gap: 32 }}>
             {AGENT_REGISTRY.filter((a) => a.logoFile).map((a) => (
               <div key={a.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-                <img src={a.logoFile} alt={a.name} title={a.name} style={{ width: 32, height: 32 }} loading="lazy" />
-                <span className="muted small" style={{ fontSize: 11 }}>{a.name}</span>
+                <img src={a.logoFile} alt={a.name} title={a.name} style={{ width: 34, height: 34 }} loading="lazy" />
+                <span className="muted small" style={{ fontSize: 11.5, fontWeight: 600 }}>{a.name}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ---------- INTERACTIVE PRODUCT DEMO SHOWCASE ---------- */}
-      <section style={{ margin: "50px 0 60px" }}>
-        <div style={{ textAlign: "center", marginBottom: 28 }}>
-          <h2 style={{ fontSize: 28, margin: "0 0 8px" }}>Nasıl Çalışır?</h2>
-          <p className="muted">Geri bildirimden çalışan koda giden 4 adımlı güvenli yaşam döngüsü.</p>
+      {/* ---------- INTERACTIVE "NEXT-GEN JIRA" KANBAN SHOWCASE ---------- */}
+      <section style={{ margin: "60px 0" }}>
+        <div style={{ textAlign: "center", marginBottom: 24 }}>
+          <h2 style={{ fontSize: 30, fontWeight: 900, margin: "0 0 8px" }}>
+            İşte Yeni Nesil AI-Native Pano Deneyimi
+          </h2>
+          <p className="muted" style={{ fontSize: 16 }}>
+            Aşağıdaki interaktif panoda sekmeleri değiştirin veya onay butonuna basarak canlı akışı deneyimleyin.
+          </p>
         </div>
 
-        {/* Step Selector Tabs */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginBottom: 20 }}>
-          {DEMO_STEPS.map((s, idx) => (
-            <button
-              key={s.id}
-              onClick={() => setActiveStep(idx)}
-              className="card"
-              style={{
-                textAlign: "left",
-                cursor: "pointer",
-                padding: "14px 16px",
-                border: activeStep === idx ? "1px solid var(--accent)" : "1px solid var(--border)",
-                background: activeStep === idx ? "rgba(124, 140, 255, 0.1)" : "var(--card)",
-                transition: "all var(--t-fast) var(--ease)",
-              }}
-            >
-              <span className="flow-step" style={{ width: 22, height: 22, fontSize: 11, marginBottom: 6 }}>
-                {idx + 1}
-              </span>
-              <strong style={{ display: "block", fontSize: 14, marginTop: 4 }}>{s.title}</strong>
-            </button>
-          ))}
+        {/* Showcase Mode Switcher */}
+        <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 20 }}>
+          <button
+            className={`btn small ${interactiveTab === "board" ? "primary" : "ghost"}`}
+            onClick={() => setInteractiveTab("board")}
+          >
+            📋 Canlı Pano Görünümü
+          </button>
+          <button
+            className={`btn small ${interactiveTab === "plan" ? "primary" : "ghost"}`}
+            onClick={() => setInteractiveTab("plan")}
+          >
+            🧠 AI Plan Stüdyosu
+          </button>
+          <button
+            className={`btn small ${interactiveTab === "diff" ? "primary" : "ghost"}`}
+            onClick={() => setInteractiveTab("diff")}
+          >
+            🚀 Kod Değişikliği & Rapor
+          </button>
         </div>
 
-        {/* Active Step Visual Showcase Mockup */}
-        <div className="card" style={{ padding: 24, border: "1px solid var(--border-strong)", background: "var(--panel)", borderRadius: "var(--r-l)", boxShadow: "var(--shadow-2)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 16 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>
-              {DEMO_STEPS[activeStep].badge} — {DEMO_STEPS[activeStep].title}
-            </span>
-            <span className="muted small">{DEMO_STEPS[activeStep].subtitle}</span>
-          </div>
-
-          {/* Render Active Step Mockup */}
-          {activeStep === 0 && (
-            <div style={{ background: "var(--card)", padding: 18, borderRadius: "var(--r-m)", border: "1px solid var(--border)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <span className="badge" style={{ background: "rgba(124,140,255,0.15)", color: "var(--accent)" }}>Yeni Görev</span>
-                <span className="muted small">Kaynak: Müşteri Portalı</span>
-              </div>
-              <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>{DEMO_STEPS[0].preview.title}</h3>
-              <p className="muted" style={{ margin: 0, lineHeight: 1.6 }}>{DEMO_STEPS[0].preview.body}</p>
-              <div style={{ marginTop: 12, padding: "6px 10px", background: "rgba(255,255,255,0.03)", borderRadius: 6, display: "inline-flex", gap: 6, fontSize: 12, color: "var(--muted)" }}>
-                📎 {DEMO_STEPS[0].preview.meta}
-              </div>
-            </div>
-          )}
-
-          {activeStep === 1 && (
-            <div style={{ background: "var(--card)", padding: 18, borderRadius: "var(--r-m)", border: "1px solid var(--border)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <span className="badge" style={{ background: "rgba(251,191,36,0.15)", color: "var(--warn)" }}>Taslak Plan (AI Üretti)</span>
-                <span className="muted small mono">affectedFiles: 2 dosya</span>
-              </div>
-              <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>{DEMO_STEPS[1].preview.title}</h3>
-              <p className="muted small" style={{ margin: "0 0 14px" }}>{DEMO_STEPS[1].preview.summary}</p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {DEMO_STEPS[1].preview.sections?.map((sec) => (
-                  <div key={sec.title} style={{ padding: "8px 12px", background: "rgba(255,255,255,0.02)", borderRadius: 6, border: "1px solid var(--border)" }}>
-                    <strong style={{ fontSize: 12.5, color: "var(--accent)" }}>{sec.title}</strong>
-                    <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--text)" }}>{sec.body}</p>
+        {/* Live Kanban Mockup Window */}
+        <div className="card" style={{ padding: 20, background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: "var(--r-l)", boxShadow: "var(--shadow-2)" }}>
+          {interactiveTab === "board" && (
+            <div className="board" style={{ margin: 0 }}>
+              {/* Kolon 1: Ham Görevler */}
+              <div className="column">
+                <div className="col-head">
+                  <h2>Ham Geri Bildirim</h2>
+                  <span className="count">1</span>
+                </div>
+                <p className="col-hint">Müşteri veya ekibin girdiği istekler</p>
+                <div className="cards">
+                  <div className="card" style={{ borderLeft: "3px solid var(--accent-light)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                      <span className="badge b-new">Yeni</span>
+                      <span className="muted small">Müşteri Portalı</span>
+                    </div>
+                    <strong style={{ display: "block", fontSize: 13, marginBottom: 4 }}>
+                      Karanlık mod buton kontrastı
+                    </strong>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      Karanlık modda buton metinleri zor okunuyor; WCAG AA kontrast standardına çekilmeli.
+                    </p>
                   </div>
-                ))}
+                </div>
+              </div>
+
+              {/* Kolon 2: Planlama Bekleyenler */}
+              <div className="column">
+                <div className="col-head">
+                  <h2>AI Planlama</h2>
+                  <span className="count">1</span>
+                </div>
+                <p className="col-hint">Hafızadan (.relay/kb) beslenen analiz</p>
+                <div className="cards">
+                  <div className="card" style={{ borderLeft: "3px solid var(--warn)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                      <span className="badge b-planned">Plan Hazırlandı</span>
+                      <span className="muted small">Claude Code</span>
+                    </div>
+                    <strong style={{ display: "block", fontSize: 13, marginBottom: 4 }}>
+                      Plan: Buton Renk Paleti & Kontrast
+                    </strong>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      styles.css içinde --accent değişkeni #93a2ff seviyesine çekilecek.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kolon 3: İnceleme & Onay Kapısı */}
+              <div className="column" style={{ background: "rgba(99, 102, 241, 0.08)", border: "1px solid rgba(99, 102, 241, 0.35)" }}>
+                <div className="col-head">
+                  <h2 style={{ color: "var(--accent-light)" }}>🛡️ İnsan Onay Kapısı</h2>
+                  <span className="count">{demoApproved ? "0" : "1"}</span>
+                </div>
+                <p className="col-hint">Onaysız hiçbir ajan kod yazamaz</p>
+                <div className="cards">
+                  {!demoApproved ? (
+                    <div className="card" style={{ borderLeft: "3px solid var(--accent)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <span className="badge b-draft">Onayınızı Bekliyor</span>
+                        <span className="muted small">2 Dosya</span>
+                      </div>
+                      <strong style={{ display: "block", fontSize: 13, marginBottom: 6 }}>
+                        Kontrast Optimizasyonu
+                      </strong>
+                      <p className="muted small" style={{ margin: "0 0 10px" }}>
+                        İnceleyin ve onaylayın; onaylanan iş anında Cursor'a devredilsin:
+                      </p>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button className="btn primary small" onClick={() => setDemoApproved(true)}>
+                          ✓ Onayla
+                        </button>
+                        <button className="btn ghost small" style={{ color: "var(--err)" }}>
+                          ✕ Reddet
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="empty" style={{ color: "var(--ok)", fontWeight: 600 }}>
+                      ✓ Tebrikler! Plan onaylandı ve Cursor tarafından üstlenildi.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Kolon 4: Tamamlananlar */}
+              <div className="column">
+                <div className="col-head">
+                  <h2>Tamamlananlar</h2>
+                  <span className="count">{demoApproved ? "2" : "1"}</span>
+                </div>
+                <p className="col-hint">Ajan uyguladı ve test etti</p>
+                <div className="cards">
+                  {demoApproved && (
+                    <div className="card" style={{ borderLeft: "3px solid var(--ok)", animation: "pageIn 280ms ease" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <span className="badge b-done">✓ Şimdi Tamamlandı</span>
+                        <span className="muted small">Cursor</span>
+                      </div>
+                      <strong style={{ display: "block", fontSize: 13, marginBottom: 4 }}>
+                        Kontrast Optimizasyonu
+                      </strong>
+                      <p className="muted small" style={{ margin: 0 }}>
+                        Build & smoke test başarılı geçti. 1 dosya güncellendi.
+                      </p>
+                    </div>
+                  )}
+                  <div className="card" style={{ borderLeft: "3px solid var(--ok)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                      <span className="badge b-done">Tamamlandı</span>
+                      <span className="muted small">1 saat önce</span>
+                    </div>
+                    <strong style={{ display: "block", fontSize: 13, marginBottom: 4 }}>
+                      Navbar responsive mobil menü
+                    </strong>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      Mobil ekranlarda menü kırılma problemi çözüldü.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
-          {activeStep === 2 && (
-            <div style={{ background: "var(--card)", padding: 18, borderRadius: "var(--r-m)", border: "1px solid var(--border)" }}>
+          {interactiveTab === "plan" && (
+            <div style={{ padding: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                <span className="badge" style={{ background: "rgba(124,140,255,0.15)", color: "var(--accent)" }}>İnsan Karar Noktası</span>
-                <span className="badge" style={{ background: "rgba(251,191,36,0.15)", color: "var(--warn)" }}>Onay Bekliyor</span>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 17 }}>Plan: Koyu Tema Buton Kontrastı & Erişilebilirlik</h3>
+                  <span className="muted small">Ajan: Claude Code · Görev: #8f92a · .relay/kb/stack.md doğrulaması yapıldı</span>
+                </div>
+                <span className="badge b-draft">Taslak Plan (Draft)</span>
               </div>
-              <p style={{ margin: "0 0 16px", fontSize: 14 }}>
-                Ajanın ürettiği planı incelediniz. Tek tıkla kabul edebilir veya revizyon notu düşebilirsiniz:
-              </p>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-                <button className="btn primary">✓ Onayla (Approve & Ready for AI)</button>
-                <button className="btn ghost" style={{ color: "var(--err)" }}>✕ Reddet & Sebep Bildir</button>
-                <button className="btn ghost">✎ Planı Düzenle</button>
-              </div>
-              <div className="banner info" style={{ margin: 0, fontSize: 12 }}>
-                🔒 <strong>Güvenlik Sözleşmesi:</strong> Bu onay verilmeden hiçbir AI ajanı repoda kod yazamaz (`claim_task` erişimi kilitlidir).
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                <div className="card" style={{ padding: 14 }}>
+                  <strong style={{ color: "var(--accent-light)", fontSize: 13 }}>📋 Gelen İstek & Anlamlandırma</strong>
+                  <p className="muted small" style={{ margin: "6px 0 0", lineHeight: 1.6 }}>
+                    Ayarlar ve Giriş sayfalarında karanlık mod açıkken buton yazı rengi (#eef1f8) ile buton arka planı (#7c8cff) arasındaki kontrast oranı 3.1:1 seviyesindedir. Hedef WCAG AA standardı olan en az 4.5:1 kontrast oranına ulaşmaktır.
+                  </p>
+                </div>
+                <div className="card" style={{ padding: 14 }}>
+                  <strong style={{ color: "var(--accent-light)", fontSize: 13 }}>💡 Çözüm Yaklaşımı & Etkilenecek Alanlar</strong>
+                  <p className="muted small" style={{ margin: "6px 0 0", lineHeight: 1.6 }}>
+                    <code>styles.css</code> içerisindeki <code>--accent</code> ve <code>--accent-grad</code> değerleri güncellenecek, metin gölgesi kontrastı destekleyecek şekilde 0 1px 2px rgba(0,0,0,0.5) olarak revize edilecektir.
+                  </p>
+                </div>
               </div>
             </div>
           )}
 
-          {activeStep === 3 && (
-            <div style={{ background: "var(--card)", padding: 18, borderRadius: "var(--r-m)", border: "1px solid var(--border)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <span className="badge" style={{ background: "rgba(74,222,128,0.15)", color: "var(--ok)" }}>✓ Tamamlandı (Done)</span>
-                <span className="muted small">Ajan: Cursor · 14 sn</span>
-              </div>
-              <h3 style={{ margin: "0 0 8px", fontSize: 15, color: "var(--ok)" }}>Uygulama Raporu</h3>
-              <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{DEMO_STEPS[3].preview.summary}</p>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <div style={{ padding: "8px 12px", background: "rgba(255,255,255,0.02)", borderRadius: 6, border: "1px solid var(--border)" }}>
-                  <span className="muted small" style={{ display: "block", marginBottom: 4 }}>Değişen Dosyalar</span>
-                  <code style={{ fontSize: 11 }}>packages/ui/src/styles.css</code>
+          {interactiveTab === "diff" && (
+            <div style={{ padding: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 17 }}>Sonuç Raporu: report_result(outcome=done)</h3>
+                  <span className="muted small">Uygulayan Ajan: Cursor (claim_task → build → smoke)</span>
                 </div>
-                <div style={{ padding: "8px 12px", background: "rgba(255,255,255,0.02)", borderRadius: 6, border: "1px solid var(--border)" }}>
-                  <span className="muted small" style={{ display: "block", marginBottom: 4 }}>Çalıştırılan Doğrulamalar</span>
-                  <code style={{ fontSize: 11 }}>npm run build ✓ | npm run smoke ✓</code>
-                </div>
+                <span className="badge b-done">✓ Başarılı</span>
               </div>
+              <pre style={{ margin: 0, background: "var(--bg-subtle)", padding: 16, borderRadius: "var(--r-s)", border: "1px solid var(--border)", overflow: "auto" }}>
+                <code>{`// packages/ui/src/styles.css
+- --accent: #7c8cff;
++ --accent: #6366f1; /* WCAG AA 4.8:1 Contrast Ratio */
+- --accent-grad: linear-gradient(120deg, #7c8cff, #b06bff);
++ --accent-grad: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+
+✓ Automated Verification: npm run build (0 errors)
+✓ Smoke Test Verification: npm run smoke (passed)`}</code>
+              </pre>
             </div>
           )}
         </div>
       </section>
 
-      {/* ---------- ZERO-CONFIG QUICKSTART (HAZIR PROMPTLAR) ---------- */}
-      <section className="settings-section status-card" style={{ margin: "50px 0", padding: 28 }}>
-        <div style={{ textAlign: "center", marginBottom: 20 }}>
-          <h2 style={{ fontSize: 26, margin: "0 0 6px" }}>⚡ 60 Saniyede Ajanınıza Bağlayın</h2>
-          <p className="muted">Aşağıdan kullandığınız ajanı seçin, tek tıkla kopyalayın ve sohbetine yapıştırın.</p>
+      {/* ---------- "KLASİK JIRA VS RELAY" KARŞILAŞTIRMA MATRİSİ ---------- */}
+      <section style={{ margin: "70px 0" }}>
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>
+            Eski Jira vs. Yeni Nesil Relay
+          </h2>
+          <p className="muted" style={{ fontSize: 16 }}>
+            Neden klasik proje yönetim araçları AI çağında yetersiz kalıyor?
+          </p>
+        </div>
+
+        <div className="card" style={{ padding: 0, overflow: "hidden", border: "1px solid var(--border-strong)" }}>
+          <table className="kv" style={{ margin: 0 }}>
+            <thead>
+              <tr style={{ background: "rgba(255,255,255,0.03)" }}>
+                <th style={{ padding: "14px 18px", textAlign: "left", fontSize: 14, color: "var(--muted)", width: "25%" }}>Özellik</th>
+                <th style={{ padding: "14px 18px", textAlign: "left", fontSize: 14, color: "var(--err)", width: "37.5%" }}>✕ Geleneksel Jira</th>
+                <th style={{ padding: "14px 18px", textAlign: "left", fontSize: 14, color: "var(--ok)", width: "37.5%" }}>✓ Relay Platformu</th>
+              </tr>
+            </thead>
+            <tbody>
+              {JIRA_VS_RELAY.map((row) => (
+                <tr key={row.feature}>
+                  <td style={{ padding: "14px 18px", fontWeight: 700, color: "var(--text)" }}>{row.feature}</td>
+                  <td style={{ padding: "14px 18px", color: "var(--muted)" }}>{row.jira}</td>
+                  <td style={{ padding: "14px 18px", color: "var(--text-secondary)", fontWeight: 600, background: "rgba(99, 102, 241, 0.04)" }}>{row.relay}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ---------- ZERO-CONFIG QUICKSTART PROMPT GENERATOR ---------- */}
+      <section className="settings-section status-card" style={{ margin: "60px 0", padding: 30 }}>
+        <div style={{ textAlign: "center", marginBottom: 24 }}>
+          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>⚡ 60 Saniyede Ajanınıza Bağlayın</h2>
+          <p className="muted" style={{ fontSize: 15 }}>Kullandığınız ajanı seçin, tek tıkla kopyalayın ve sohbetine yapıştırın.</p>
         </div>
 
         {/* Agent Tab Selector */}
-        <div className="agent-grid" style={{ marginBottom: 20 }}>
+        <div className="agent-grid" style={{ marginBottom: 24 }}>
           {AGENT_REGISTRY.map((a) => (
             <button
               key={a.id}
@@ -296,7 +392,7 @@ export function Landing() {
               onClick={() => setSelectedAgent(a.id)}
             >
               {a.logoFile ? (
-                <img className="agent-logo" src={a.logoFile} alt={a.name} style={{ width: 22, height: 22 }} />
+                <img className="agent-logo" src={a.logoFile} alt={a.name} />
               ) : (
                 <span className="agent-icon">{a.icon}</span>
               )}
@@ -306,25 +402,25 @@ export function Landing() {
         </div>
 
         {/* Copy-Ready Prompt Box */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-          <div className="card" style={{ padding: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+          <div className="card" style={{ padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong>1. {currentAgent.name} Kurulum Promptu</strong>
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>1. {currentAgent.name} Kurulum Promptu</strong>
               <CopyButton text={quickPrompt} />
             </div>
             <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan oturumuna yapıştırın; config dosyasını kendisi ekler:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto" }}>
+            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
               <code>{quickPrompt}</code>
             </pre>
           </div>
 
-          <div className="card" style={{ padding: 16 }}>
+          <div className="card" style={{ padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong>2. Çalıştırma Komutu (`/relay`)</strong>
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>2. Çalıştırma Komutu (`/relay`)</strong>
               <CopyButton text={relayRunPrompt} />
             </div>
             <p className="muted small" style={{ margin: "0 0 10px" }}>Ajanın görevleri planlayıp onaylı işleri uygulaması için:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto" }}>
+            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
               <code>{relayRunPrompt}</code>
             </pre>
           </div>
@@ -332,57 +428,57 @@ export function Landing() {
       </section>
 
       {/* ---------- FEATURES GRID ---------- */}
-      <section style={{ margin: "60px 0" }}>
-        <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <h2 style={{ fontSize: 26, margin: "0 0 6px" }}>Neden Relay?</h2>
-          <p className="muted">Ajanlarınızı güvenli, öngörülebilir ve maliyetsiz bir şekilde orkestre edin.</p>
+      <section style={{ margin: "70px 0" }}>
+        <div style={{ textAlign: "center", marginBottom: 36 }}>
+          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>Neden Relay?</h2>
+          <p className="muted" style={{ fontSize: 16 }}>Ajanlarınızı güvenli, öngörülebilir ve maliyetsiz bir şekilde orkestre edin.</p>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>🛡️</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>İnsan Onay Kapısı</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🛡️</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>İnsan Onay Kapısı (Human-in-the-Loop)</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Ajanlar kafasına göre kod yazamaz. Her iş önce detaylı bölümlü bir plan haline gelir; insan panodan onaylayana kadar kod değişikliği kilitli kalır.
             </p>
           </div>
 
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>🧠</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Proje Hafızası (.relay/kb)</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🧠</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Proje Hafızası (.relay/kb)</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Codebase mimarisi, klasör haritası ve konvansiyonlar repodaki dokümanlarda yaşar. Ajanlar projeyi sıfırdan taramaz, sıcak başlar.
             </p>
           </div>
 
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>⚡</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Sıfır Token İsrafı</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>⚡</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Sıfır Token İsrafı</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Kompakt `overview` sayaçları ve tekil `next_action` paketleri ile context şişmez. Normal bir ajanın context'i kadar optimize çalışır.
             </p>
           </div>
 
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>🌐</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Müşteri Feedback Portalı</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🌐</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Müşteri Feedback Portalı</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Her proje için tek tıkla herkese açık bir geri bildirim linki oluşturun. Kullanıcılar veya ekibiniz doğrudan ekli görev düşsün.
             </p>
           </div>
 
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>🔄</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Red & Revizyon Döngüsü</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🔄</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Red & Revizyon Döngüsü</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Beğenmediğiniz planı red sebebiyle geri gönderin. AI bu sebebi okuyup önceki planı revize eden yepyeni bir taslak sunar.
             </p>
           </div>
 
-          <div className="card" style={{ padding: 22 }}>
-            <div style={{ fontSize: 24, marginBottom: 8 }}>🔒</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Supabase & RLS Güvenliği</h3>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🔒</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Supabase & RLS Güvenliği</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
               Kişisel erişim anahtarları (PAT), Row Level Security (RLS) izolasyonu ve kurumsal PostgreSQL altyapısıyla verileriniz güvende.
             </p>
           </div>
@@ -390,19 +486,19 @@ export function Landing() {
       </section>
 
       {/* ---------- BOTTOM CTA ---------- */}
-      <section className="card" style={{ textAlign: "center", padding: "40px 20px", background: "linear-gradient(135deg, rgba(124,140,255,0.12), rgba(176,107,255,0.08))", border: "1px solid var(--border-strong)", borderRadius: "var(--r-l)", margin: "40px 0" }}>
-        <h2 style={{ fontSize: 26, margin: "0 0 10px" }}>Ajanlarınızı Yönetmeye Başlayın</h2>
-        <p className="muted" style={{ margin: "0 auto 20px", maxWidth: 540 }}>
-          Geliştirme hızınızı katlayın, kontrolü asla elden bırakmayın.
+      <section className="card" style={{ textAlign: "center", padding: "50px 24px", background: "linear-gradient(135deg, rgba(99,102,241,0.18), rgba(168,85,247,0.12))", border: "1px solid rgba(99,102,241,0.35)", borderRadius: "var(--r-l)", margin: "50px 0" }}>
+        <h2 style={{ fontSize: 32, fontWeight: 900, margin: "0 0 12px" }}>Ajanlarınızı Yönetmeye Bugün Başlayın</h2>
+        <p className="muted" style={{ margin: "0 auto 24px", maxWidth: 580, fontSize: 16 }}>
+          Geliştirme hızınızı katlayın, kontrolü ve kod kalitesini asla elden bırakmayın.
         </p>
-        <div style={{ display: "flex", justifyContent: "center", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 14 }}>
           {!session ? (
             <button className="btn primary big" onClick={() => navigate("register")}>
-              Ücretsiz Hesap Oluştur
+              🚀 Ücretsiz Hesap Oluştur
             </button>
           ) : (
             <button className="btn primary big" onClick={() => navigate("board")}>
-              Pano'yu Aç
+              📋 Pano'yu Aç
             </button>
           )}
         </div>
