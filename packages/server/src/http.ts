@@ -359,6 +359,17 @@ export function createApp(
     })
   );
 
+  app.post(
+    "/api/portal/:slug/tasks/:taskId/attachments",
+    express.raw({ type: "*/*", limit: "6mb" }),
+    asyncRoute(async (req, res) => {
+      const name = Array.isArray(req.query.name) ? String(req.query.name[0]) : String(req.query.name ?? "ekran_goruntusu.png");
+      const mime = req.headers["content-type"] ?? "image/png";
+      const dataBase64 = Buffer.isBuffer(req.body) ? req.body.toString("base64") : "";
+      res.status(201).json(await store.addAttachment(idOf2(req, "taskId"), { name, mime, dataBase64 }));
+    })
+  );
+
   // ---- portal yonetimi (insan) ----
   app.put(
     "/api/projects/:id/portal",
@@ -389,8 +400,11 @@ export function createApp(
   app.post(
     "/api/auth/register",
     asyncRoute(async (req, res) => {
-      const url = info.supabaseUrl || "https://mdijdvajvojpcunulwof.supabase.co";
-      const anon = info.supabaseAnonKey || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaWpkdmFqdm9qcGN1bnVsd29mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc1MDcwNjUsImV4cCI6MjEwMzA4MzA2NX0.OtYJsb9S--FxbvF66W8FiW726zFhPdtBzOubYMA5N6U";
+      if (!info.supabaseUrl || !info.supabaseAnonKey) {
+        throw new StoreError("Auth yapilandirilmadi", 503);
+      }
+      const url = info.supabaseUrl;
+      const anon = info.supabaseAnonKey;
 
       const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
       if (tooManyAttempts(`reg:${ip}`, 5, 60 * 60_000)) {
