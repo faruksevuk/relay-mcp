@@ -6,28 +6,28 @@ import { CopyButton } from "../components/Modal";
 
 const JIRA_VS_RELAY = [
   {
-    feature: "Görev / İstek Toplama",
-    jira: "Hantal formlar, onlarca doldurulması zorunlu alan",
-    relay: "Müşteri veya ekipten ham metin + ekran görüntüsü (sıfır sürtünme)",
+    feature: "Görev & Feedback Toplama",
+    jira: "Hantal formlar, onlarca zorunlu alan, karmaşık bilet akışları",
+    relay: "Ham metin + ekran görüntüsü (müşteri veya ekipten sıfır sürtünmeyle)",
   },
   {
     feature: "Planlama & Çözüm Üretimi",
-    jira: "Geliştirici veya ürün yöneticisi saatlerce plan yazar",
+    jira: "Geliştirici veya ürün yöneticisi günlerce plan ve doküman yazar",
     relay: "AI proje hafızasını (.relay/kb) okur, koddan teyit edip bölümlü plan üretir",
   },
   {
     feature: "İnsan Onay & Karar Mekanizması",
-    jira: "Slack/Toplantı onayları, kaybolan kararlar",
+    jira: "Slack mesajlarında veya toplantılarda kaybolan sözlü onaylar",
     relay: "Pano üzerinde tek tıkla onay/red (onaysız kod yazımı kilitlidir)",
   },
   {
     feature: "Kodu Uygulama & Geliştirme",
-    jira: "Bileti geliştirici manuel olarak repoda açar ve yazar",
+    jira: "Bileti geliştirici manuel olarak IDE'de açar, sıfırdan yazar",
     relay: "Ajan (Cursor/Claude Code) onaylı planı MCP ile çeker ve repoda uygular",
   },
   {
-    feature: "Proje Hafızası & RAG",
-    jira: "Dağınık wiki ve Confluence sayfaları (güncelliğini yitirir)",
+    feature: "Proje Hafızası & Codebase RAG",
+    jira: "Dağınık wiki ve Confluence sayfaları (sürekli eskir ve bayatlar)",
     relay: "Kendini iyileştiren .relay/kb dokümanları repoda kodla birlikte yaşar",
   },
 ];
@@ -55,8 +55,12 @@ export function Landing() {
     2
   );
 
-  const quickPrompt = `Aşağıdaki MCP sunucusunu ${currentAgent.name} kurulumuma ekle ve overview aracıyla çalıştığını doğrula:\n\nConfig:\n${cloudMcpJson}`;
+  const quickPrompt = `Aşağıdaki MCP sunucusunu ${currentAgent.name} kurulumuma ekle ve overview aracıyla bağlandığını doğrula:\n\nConfig:\n${cloudMcpJson}`;
   const relayRunPrompt = `Relay orkestrasyonunu başlat:\n1. overview ile işleri listele\n2. next_action döngüsüyle plan üret veya onaylı işleri uygula\n3. /relay`;
+
+  const scrollToQuickstart = () => {
+    document.getElementById("quickstart")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <div className="page wide landing-page">
@@ -73,28 +77,23 @@ export function Landing() {
           <em>Kontrolü Asla Elden Bırakmayın.</em>
         </h1>
 
-        <p className="hero-sub" style={{ margin: "0 auto 28px", maxWidth: 740, fontSize: 18, lineHeight: 1.6 }}>
+        <p className="hero-sub" style={{ margin: "0 auto 32px", maxWidth: 760, fontSize: 18, lineHeight: 1.6 }}>
           Ajanların doğrudan ve kontrolsüzce kodunuzu değiştirmesine izin vermeyin. Relay; ham geri bildirimleri yapılandırılmış AI planlarına dönüştürür. Siz panodan inceler ve tek tıkla onaylarsınız; ajan onaylı planı reponuzda güvenle uygular.
         </p>
 
+        {/* PRIMARY DEVELOPER-FIRST CTAS */}
         <div className="hero-cta" style={{ justifyContent: "center", gap: 14 }}>
-          {!session ? (
-            <>
-              <button className="btn primary big" onClick={() => navigate("register")}>
-                🚀 Ücretsiz Hesap Oluştur
-              </button>
-              <button className="btn ghost big" onClick={() => navigate("login")}>
-                Giriş Yap
-              </button>
-            </>
-          ) : (
-            <button className="btn primary big" onClick={() => navigate("board")}>
-              📋 Pano'ya Git
-            </button>
-          )}
+          <button className="btn primary big" onClick={scrollToQuickstart}>
+            ⚡ 60 Saniyede Ajanına Bağla (MCP)
+          </button>
           <button className="btn ghost big" onClick={() => navigate("guide")}>
             📖 Kurulum Rehberi
           </button>
+          {session && (
+            <button className="btn ghost big" onClick={() => navigate("board")}>
+              📋 Panoya Git
+            </button>
+          )}
         </div>
 
         {/* Live Metrics Strip */}
@@ -117,24 +116,78 @@ export function Landing() {
           </div>
         </div>
 
-        {/* Supported Agent Logos Strip */}
+        {/* Crisp Brand Logos Grid */}
         <div style={{ marginTop: 44 }}>
-          <p className="muted small" style={{ marginBottom: 14, letterSpacing: "0.05em", textTransform: "uppercase", fontWeight: 700 }}>
+          <p className="muted small" style={{ marginBottom: 16, letterSpacing: "0.05em", textTransform: "uppercase", fontWeight: 700 }}>
             Tüm Popüler AI Geliştirme Araçlarıyla Doğrudan Entegre
           </p>
-          <div className="landing-logos" style={{ justifyContent: "center", gap: 32 }}>
+          <div className="landing-logos" style={{ justifyContent: "center", gap: 28 }}>
             {AGENT_REGISTRY.filter((a) => a.logoFile).map((a) => (
-              <div key={a.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-                <img src={a.logoFile} alt={a.name} title={a.name} style={{ width: 34, height: 34 }} loading="lazy" />
-                <span className="muted small" style={{ fontSize: 11.5, fontWeight: 600 }}>{a.name}</span>
+              <div key={a.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+                <img src={a.logoFile} alt={a.name} title={a.name} style={{ width: 36, height: 36 }} loading="lazy" />
+                <span className="muted small" style={{ fontSize: 12, fontWeight: 600 }}>{a.name}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
+      {/* ---------- HERO QUICKSTART TERMINAL (MCP FIRST) ---------- */}
+      <section id="quickstart" className="status-card" style={{ margin: "50px 0 70px", padding: 30, border: "1px solid var(--border-strong)" }}>
+        <div style={{ textAlign: "center", marginBottom: 24 }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 99, background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.35)", marginBottom: 10 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ok)" }}>⚡ Sıfır Kurulum Zahmeti</span>
+          </div>
+          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>Ajanını Seç, Tek Tıkla Bağla</h2>
+          <p className="muted" style={{ fontSize: 15 }}>
+            Önce MCP'yi bağlayın; ilk <code>/relay</code> komutunuzda ajan doğrudan işleri koşturmaya başlasın.
+          </p>
+        </div>
+
+        {/* Agent Tab Selector */}
+        <div className="agent-grid" style={{ marginBottom: 24 }}>
+          {AGENT_REGISTRY.map((a) => (
+            <button
+              key={a.id}
+              className={`agent-tile${selectedAgent === a.id ? " selected" : ""}`}
+              onClick={() => setSelectedAgent(a.id)}
+            >
+              {a.logoFile && (
+                <img className="agent-logo" src={a.logoFile} alt={a.name} />
+              )}
+              <span className="agent-name">{a.name}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Ready-to-Copy Prompts Grid */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+          <div className="card" style={{ padding: 18 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>1. {currentAgent.name} MCP Kurulum Promptu</strong>
+              <CopyButton text={quickPrompt} />
+            </div>
+            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan sohbetine yapıştırın; config dosyasını kendisi ekler:</p>
+            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
+              <code>{quickPrompt}</code>
+            </pre>
+          </div>
+
+          <div className="card" style={{ padding: 18 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>2. Çalıştırma Komutu (`/relay`)</strong>
+              <CopyButton text={relayRunPrompt} />
+            </div>
+            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajanın görevleri planlayıp onaylı işleri uygulaması için:</p>
+            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
+              <code>{relayRunPrompt}</code>
+            </pre>
+          </div>
+        </div>
+      </section>
+
       {/* ---------- INTERACTIVE "NEXT-GEN JIRA" KANBAN SHOWCASE ---------- */}
-      <section style={{ margin: "60px 0" }}>
+      <section style={{ margin: "60px 0 80px" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
           <h2 style={{ fontSize: 30, fontWeight: 900, margin: "0 0 8px" }}>
             İşte Yeni Nesil AI-Native Pano Deneyimi
@@ -312,7 +365,7 @@ export function Landing() {
                 <div className="card" style={{ padding: 14 }}>
                   <strong style={{ color: "var(--accent-light)", fontSize: 13 }}>💡 Çözüm Yaklaşımı & Etkilenecek Alanlar</strong>
                   <p className="muted small" style={{ margin: "6px 0 0", lineHeight: 1.6 }}>
-                    <code>styles.css</code> içerisindeki <code>--accent</code> ve <code>--accent-grad</code> değerleri güncellenecek, metin gölgesi kontrastı destekleyecek şekilde 0 1px 2px rgba(0,0,0,0.5) olarak revize edilecektir.
+                    <code>styles.css</code> içerisindeki <code>--accent</code> ve <code>--accent-grad</code> değerleri güncellenecek, metin gölgesi kontrastı destekleyecek şekilde revize edilecektir.
                   </p>
                 </div>
               </div>
@@ -344,7 +397,7 @@ export function Landing() {
       </section>
 
       {/* ---------- "KLASİK JIRA VS RELAY" KARŞILAŞTIRMA MATRİSİ ---------- */}
-      <section style={{ margin: "70px 0" }}>
+      <section style={{ margin: "70px 0 90px" }}>
         <div style={{ textAlign: "center", marginBottom: 32 }}>
           <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>
             Eski Jira vs. Yeni Nesil Relay
@@ -376,115 +429,6 @@ export function Landing() {
         </div>
       </section>
 
-      {/* ---------- ZERO-CONFIG QUICKSTART PROMPT GENERATOR ---------- */}
-      <section className="settings-section status-card" style={{ margin: "60px 0", padding: 30 }}>
-        <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>⚡ 60 Saniyede Ajanınıza Bağlayın</h2>
-          <p className="muted" style={{ fontSize: 15 }}>Kullandığınız ajanı seçin, tek tıkla kopyalayın ve sohbetine yapıştırın.</p>
-        </div>
-
-        {/* Agent Tab Selector */}
-        <div className="agent-grid" style={{ marginBottom: 24 }}>
-          {AGENT_REGISTRY.map((a) => (
-            <button
-              key={a.id}
-              className={`agent-tile${selectedAgent === a.id ? " selected" : ""}`}
-              onClick={() => setSelectedAgent(a.id)}
-            >
-              {a.logoFile ? (
-                <img className="agent-logo" src={a.logoFile} alt={a.name} />
-              ) : (
-                <span className="agent-icon">{a.icon}</span>
-              )}
-              <span className="agent-name">{a.name}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Copy-Ready Prompt Box */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
-          <div className="card" style={{ padding: 18 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong style={{ fontSize: 14, color: "var(--text)" }}>1. {currentAgent.name} Kurulum Promptu</strong>
-              <CopyButton text={quickPrompt} />
-            </div>
-            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajan oturumuna yapıştırın; config dosyasını kendisi ekler:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
-              <code>{quickPrompt}</code>
-            </pre>
-          </div>
-
-          <div className="card" style={{ padding: 18 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong style={{ fontSize: 14, color: "var(--text)" }}>2. Çalıştırma Komutu (`/relay`)</strong>
-              <CopyButton text={relayRunPrompt} />
-            </div>
-            <p className="muted small" style={{ margin: "0 0 10px" }}>Ajanın görevleri planlayıp onaylı işleri uygulaması için:</p>
-            <pre style={{ margin: 0, maxHeight: 180, overflow: "auto", background: "var(--bg-subtle)", padding: 12, borderRadius: "var(--r-s)" }}>
-              <code>{relayRunPrompt}</code>
-            </pre>
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- FEATURES GRID ---------- */}
-      <section style={{ margin: "70px 0" }}>
-        <div style={{ textAlign: "center", marginBottom: 36 }}>
-          <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 8px" }}>Neden Relay?</h2>
-          <p className="muted" style={{ fontSize: 16 }}>Ajanlarınızı güvenli, öngörülebilir ve maliyetsiz bir şekilde orkestre edin.</p>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>🛡️</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>İnsan Onay Kapısı (Human-in-the-Loop)</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Ajanlar kafasına göre kod yazamaz. Her iş önce detaylı bölümlü bir plan haline gelir; insan panodan onaylayana kadar kod değişikliği kilitli kalır.
-            </p>
-          </div>
-
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>🧠</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Proje Hafızası (.relay/kb)</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Codebase mimarisi, klasör haritası ve konvansiyonlar repodaki dokümanlarda yaşar. Ajanlar projeyi sıfırdan taramaz, sıcak başlar.
-            </p>
-          </div>
-
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>⚡</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Sıfır Token İsrafı</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Kompakt `overview` sayaçları ve tekil `next_action` paketleri ile context şişmez. Normal bir ajanın context'i kadar optimize çalışır.
-            </p>
-          </div>
-
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>🌐</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Müşteri Feedback Portalı</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Her proje için tek tıkla herkese açık bir geri bildirim linki oluşturun. Kullanıcılar veya ekibiniz doğrudan ekli görev düşsün.
-            </p>
-          </div>
-
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>🔄</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Red & Revizyon Döngüsü</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Beğenmediğiniz planı red sebebiyle geri gönderin. AI bu sebebi okuyup önceki planı revize eden yepyeni bir taslak sunar.
-            </p>
-          </div>
-
-          <div className="card" style={{ padding: 24 }}>
-            <div style={{ fontSize: 28, marginBottom: 10 }}>🔒</div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Supabase & RLS Güvenliği</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              Kişisel erişim anahtarları (PAT), Row Level Security (RLS) izolasyonu ve kurumsal PostgreSQL altyapısıyla verileriniz güvende.
-            </p>
-          </div>
-        </div>
-      </section>
-
       {/* ---------- BOTTOM CTA ---------- */}
       <section className="card" style={{ textAlign: "center", padding: "50px 24px", background: "linear-gradient(135deg, rgba(99,102,241,0.18), rgba(168,85,247,0.12))", border: "1px solid rgba(99,102,241,0.35)", borderRadius: "var(--r-l)", margin: "50px 0" }}>
         <h2 style={{ fontSize: 32, fontWeight: 900, margin: "0 0 12px" }}>Ajanlarınızı Yönetmeye Bugün Başlayın</h2>
@@ -492,13 +436,12 @@ export function Landing() {
           Geliştirme hızınızı katlayın, kontrolü ve kod kalitesini asla elden bırakmayın.
         </p>
         <div style={{ display: "flex", justifyContent: "center", gap: 14 }}>
-          {!session ? (
-            <button className="btn primary big" onClick={() => navigate("register")}>
-              🚀 Ücretsiz Hesap Oluştur
-            </button>
-          ) : (
-            <button className="btn primary big" onClick={() => navigate("board")}>
-              📋 Pano'yu Aç
+          <button className="btn primary big" onClick={scrollToQuickstart}>
+            ⚡ Ajanına Bağla (MCP)
+          </button>
+          {!session && (
+            <button className="btn ghost big" onClick={() => navigate("register")}>
+              Hesap Oluştur
             </button>
           )}
         </div>

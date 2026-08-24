@@ -78,41 +78,50 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
   return (
     <div className="login-shell">
       <div className="card login-card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <a href="#/" className="muted small" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+          <a href="#/" className="muted small" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}>
             ← Ana Sayfaya Dön
           </a>
         </div>
-        <a href="#/" className="brand" style={{ justifyContent: "center", marginBottom: 18, textDecoration: "none" }}>
-          <span className="brand-dot" />
-          <span className="brand-name" style={{ fontSize: 20 }}>Relay</span>
-        </a>
-        <h1 style={{ textAlign: "center", margin: "0 0 16px", fontSize: 22 }}>
-          {mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
-        </h1>
+
+        <div style={{ textAlign: "center", marginBottom: 24 }}>
+          <a href="#/" className="brand" style={{ justifyContent: "center", marginBottom: 12, textDecoration: "none" }}>
+            <span className="brand-dot" />
+            <span className="brand-name" style={{ fontSize: 22 }}>Relay</span>
+          </a>
+          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 800 }}>
+            {mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
+          </h1>
+          <p className="muted small" style={{ margin: 0 }}>
+            {mode === "signup"
+              ? "Projelerinizi ve onay panonuzu yönetmek için kaydolun"
+              : "Yönetim paneline erişmek için oturum açın"}
+          </p>
+        </div>
 
         {meta && !meta.authRequired && (
-          <div className="banner info" style={{ fontSize: 12 }}>
-            💡 <strong>Not:</strong> Sunucuda <code>AUTH_REQUIRED=true</code> veya Supabase Service Role Key yapılandırılmadığında kayıt olma pasiftir. Vercel Environment Variables ayarlarınızı kontrol edin.
+          <div className="banner info" style={{ fontSize: 12.5, margin: "0 0 16px" }}>
+            💡 <strong>Not:</strong> Sunucuda <code>AUTH_REQUIRED=true</code> yapılandırılmadığında kayıt olma pasiftir.
           </div>
         )}
+
         {err && <div className="error-banner">{err}</div>}
-        {!meta && <p className="muted">Yükleniyor...</p>}
 
         <form onSubmit={submit} className="form">
-          <label className="field">
-            E-posta
+          <div className="field">
+            <span>E-posta Adresi</span>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="sen@ornek.com"
+              placeholder="sen@sirket.com"
               autoFocus
               required
             />
-          </label>
-          <label className="field">
-            Şifre
+          </div>
+
+          <div className="field">
+            <span>Şifre</span>
             <input
               type="password"
               value={password}
@@ -121,11 +130,11 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
               minLength={8}
               required
             />
-          </label>
+          </div>
 
           {mode === "signup" && (
-            <label className="field">
-              Şifre (Tekrar)
+            <div className="field">
+              <span>Şifre (Tekrar)</span>
               <input
                 type="password"
                 value={passwordConfirm}
@@ -134,11 +143,12 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
                 minLength={8}
                 required
               />
-            </label>
+            </div>
           )}
 
           <button
             className="btn primary block big"
+            style={{ marginTop: 8 }}
             disabled={
               busy ||
               !email ||
@@ -146,20 +156,24 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
               (mode === "signup" && passwordConfirm.length < 8)
             }
           >
-            {busy ? "…" : mode === "signup" ? "Hesap Oluştur" : "Giriş Yap"}
+            {busy ? "Lütfen bekleyin…" : mode === "signup" ? "Hesap Oluştur & Başla" : "Giriş Yap"}
           </button>
         </form>
 
-        <p className="muted small" style={{ textAlign: "center", marginTop: 14 }}>
+        <p className="muted small" style={{ textAlign: "center", marginTop: 20, marginBottom: 0 }}>
           {mode === "signup" ? (
             <>
-              Hesabın var mı?{" "}
-              <a href="#/login">Giriş yap</a>
+              Zaten bir hesabın var mı?{" "}
+              <a href="#/login" style={{ color: "var(--accent-light)", fontWeight: 700, textDecoration: "none" }}>
+                Giriş yap
+              </a>
             </>
           ) : (
             <>
-              Hesabın yok mu?{" "}
-              <a href="#/register">Kayıt ol</a>
+              Henüz bir hesabın yok mu?{" "}
+              <a href="#/register" style={{ color: "var(--accent-light)", fontWeight: 700, textDecoration: "none" }}>
+                Ücretsiz kayıt ol
+              </a>
             </>
           )}
         </p>
