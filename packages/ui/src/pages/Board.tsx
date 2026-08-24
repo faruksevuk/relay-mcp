@@ -9,6 +9,7 @@ import { RejectDialog } from "../components/RejectDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DetailModal } from "../components/DetailModal";
 import { useT } from "../i18n";
+import { getCached, setCached } from "../cache";
 
 type TaskDialogState = { mode: "create" } | { mode: "edit"; task: Task } | null;
 type PlanDialogState =
@@ -53,9 +54,10 @@ export function Board({ projectId }: { projectId?: string }) {
   const [t] = useT();
   const taskLabels = { new: t("status.new"), planned: t("status.planned"), done: t("status.done"), archived: t("status.archived") };
   const planLabels = { draft: t("status.draft"), approved: t("status.approved"), rejected: t("status.rejected"), in_progress: t("status.in_progress"), done: t("status.done"), failed: t("status.failed") };
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => getCached("projects") ?? []);
+  const [tasks, setTasks] = useState<Task[]>(() => getCached("tasks") ?? []);
+  const [plans, setPlans] = useState<Plan[]>(() => getCached("plans") ?? []);
+  const [loaded, setLoaded] = useState(false);
   const [taskDialog, setTaskDialog] = useState<TaskDialogState>(null);
   const [planDialog, setPlanDialog] = useState<PlanDialogState>(null);
   const [rejectTarget, setRejectTarget] = useState<Plan | null>(null);
@@ -69,11 +71,18 @@ export function Board({ projectId }: { projectId?: string }) {
       const [pr, tk, pl] = await Promise.all([api.projects(), api.tasks(), api.plans()]);
       // perf: veri degismemisse re-render tetikleme (polling maliyeti)
       const snap = JSON.stringify([pr, tk, pl]);
-      if (snap === prevSnap.current) return;
+      if (snap === prevSnap.current) {
+        setLoaded(true);
+        return;
+      }
       prevSnap.current = snap;
+      setCached("projects", pr);
+      setCached("tasks", tk);
+      setCached("plans", pl);
       setProjects(pr);
       setTasks(tk);
       setPlans(pl);
+      setLoaded(true);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -191,7 +200,16 @@ export function Board({ projectId }: { projectId?: string }) {
           </header>
           <p className="col-hint">{t("board.tasksHint")}</p>
           <div className="cards">
-            {activeTasks.length === 0 && <p className="empty">{t("board.emptyTasks")}</p>}
+            {!loaded &&
+              [0, 1].map((i) => (
+                <div key={i} className="card skeleton-card">
+                  <div className="skel-line w60" />
+                  <div className="skel-line w90" />
+                  <div className="skel-line w80" />
+                  <div className="skel-btn" />
+                </div>
+              ))}
+            {loaded && activeTasks.length === 0 && <p className="empty">{t("board.emptyTasks")}</p>}
             {[...activeTasks]
               .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
               .map((tk) => (
@@ -234,7 +252,7 @@ export function Board({ projectId }: { projectId?: string }) {
             {t("board.reviewHint")}
           </p>
           <div className="cards">
-            {reviewPlans.length === 0 && <p className="empty">{t("board.emptyReview")}</p>}
+            {loaded && reviewPlans.length === 0 && <p className="empty">{t("board.emptyReview")}</p>}
             {reviewPlans.map((pl) => (
               <article
                 key={pl.id}
