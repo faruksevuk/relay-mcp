@@ -1,5 +1,37 @@
 import type { AttachmentMeta, Plan, PlanStatus, Project, Task, TaskStatus } from "@relay/shared";
-import { getToken } from "./session";
+import { getSession, setSession, getToken } from "./session";
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Oturum tokenini sessizce yenile (ayni anda tek istek) */
+function tryRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const rt = getSession()?.session.refresh_token;
+    if (!rt) return false;
+    const r = await fetch("/api/auth/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    if (!r.ok) return false;
+    setSession(await r.json());
+    return true;
+  })();
+  refreshInFlight = refreshInFlight.finally(() => {
+    refreshInFlight = null;
+  }) as Promise<boolean>;
+  return refreshInFlight;
+}
+
+/** Token su an gecerli mi; 5 dakika icinde bitiyorsa proaktif yenile */
+async function ensureFreshToken(): Promise<void> {
+  const s = getSession();
+  const exp = s?.session.expires_at;
+  if (!exp) return;
+  if (new Date(exp).getTime() - Date.now() > 5 * 60 * 1000) return;
+  await tryRefresh();
+}
 
 export interface Meta {
   name: string;
@@ -13,14 +45,36 @@ export interface Meta {
   supabaseAnonKey?: string | null;
 }
 
+interface ApiKeyRow {
+  id: string;
+  label?: string;
+  name?: string;
+  key?: string;
+  keyPrefix?: string;
+  createdAt?: string;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json; charset=utf-8",
+  const isAuthPath = url.startsWith("/api/auth/");
+  if (!isAuthPath) await ensureFreshToken();
+
+  const build = (): RequestInit => {
+    const token = getToken();
+    const base: Record<string, string> = {
+      "Content-Type": "application/json; charset=utf-8",
+    };
+    if (token) base.Authorization = `Bearer ${token}`;
+    return { ...init, headers: { ...base, ...(init?.headers as Record<string, string>) } };
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, { headers, ...init });
-  if (res.status === 401) localStorage.removeItem("relay-session");
+
+  let res = await fetch(url, build());
+
+  // token expire olduysa bir kez yenile ve tekrar dene
+  if (res.status === 401 && !isAuthPath) {
+    const refreshed = await tryRefresh();
+    if (refreshed) res = await fetch(url, build());
+  }
+
   if (res.status === 204) return undefined as T;
   if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
   return (await res.json()) as T;
@@ -39,8 +93,10 @@ export const api = {
   projects: () => req<Project[]>("/api/projects"),
   createProject: (b: { name: string; description?: string; repoPath?: string }) =>
     post<Project>("/api/projects", b),
-  updateProject: (id: string, b: { name?: string; description?: string; repoPath?: string }) =>
-    patch<Project>(`/api/projects/${id}`, b),
+  updateProject: (
+    id: string,
+    b: { name?: string; description?: string; repoPath?: string; portalWelcome?: string }
+  ) => patch<Project>(`/api/projects/${id}`, b),
   deleteProject: (id: string) => del(`/api/projects/${id}`),
 
   tasks: (params?: { projectId?: string; status?: TaskStatus }) => {
@@ -73,13 +129,6 @@ export const api = {
   deleteAttachment: (taskId: string, aid: string) =>
     del(`/api/tasks/${taskId}/attachments/${aid}`),
 
-  kbList: (projectId: string) => req<{ key: string; exists: boolean; updatedAt?: string; content?: string }[]>(`/api/projects/${projectId}/kb`),
-  kbSave: (projectId: string, key: string, content: string) =>
-    req<{ key: string; bytes: number }>(`/api/projects/${projectId}/kb/${key}`, {
-      method: "PUT",
-      body: JSON.stringify({ content }),
-    }),
-
   plans: (params?: { projectId?: string; status?: PlanStatus }) => {
     const q = new URLSearchParams();
     if (params?.projectId) q.set("projectId", params.projectId);
@@ -109,8 +158,18 @@ export const api = {
   backToDraft: (id: string) => post<Plan>(`/api/plans/${id}/transition`, { to: "draft" }),
   deletePlan: (id: string) => del(`/api/plans/${id}`),
 
-  keys: () => req<{ id: string; label: string; keyPrefix: string; createdAt: string }[]>("/api/keys"),
-  createKey: (label?: string) =>
-    post<{ id: string; label: string; key: string; createdAt: string }>("/api/keys", { label }),
+  kbList: (projectId: string) =>
+    req<{ key: string; exists: boolean; updatedAt?: string; content?: string }[]>(
+      `/api/projects/${projectId}/kb`
+    ),
+  kbSave: (projectId: string, key: string, content: string) =>
+    req<{ key: string; bytes: number }>(`/api/projects/${projectId}/kb/${key}`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
+
+  keys: () => req<ApiKeyRow[]>("/api/keys"),
+  createKey: (label: string) =>
+    post<{ id?: string; key?: string; label?: string }>("/api/keys", { label }),
   deleteKey: (id: string) => del(`/api/keys/${id}`),
 };

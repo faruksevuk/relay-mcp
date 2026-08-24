@@ -92,6 +92,7 @@ export function Guide() {
 
   const generateQuickKey = () => {
     api.createKey("Hızlı Kurulum Anahtarı").then((res) => {
+      if (!res.key) return;
       setActiveApiKey(res.key);
       localStorage.setItem("relay_active_key", res.key);
     }).catch((e) => alert("Anahtar oluşturulamadı: " + e));
