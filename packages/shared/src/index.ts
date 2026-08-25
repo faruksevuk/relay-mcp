@@ -299,6 +299,14 @@ export interface IStore {
     failedPlans: number;
   }>>;
   nextAction(projectId?: string, ctx?: ActorCtx): Promise<Record<string, unknown>>;
+
+  /** Cihaz-akisi login (Faz A): ajan handshake açar, insan tarayıcıda onaylar, ajan PAT alır. */
+  createHandshake(): Promise<{ code: string }>;
+  handshakeStatus(
+    code: string
+  ): Promise<"pending" | "completed" | "expired" | "consumed" | "notfound">;
+  completeHandshake(code: string, accountId: string): Promise<boolean>;
+  consumeHandshake(code: string, label: string): Promise<{ apiKey: string } | null>;
 }
 
 export * from "./agentRegistry.js";

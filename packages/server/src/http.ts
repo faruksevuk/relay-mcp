@@ -766,15 +766,39 @@ export function createApp(
     });
   });
 
+  // ---- cihaz-akisi login: handshake meta (herkese acik) + onay (yalnizca Supabase oturumu) ----
+  app.get(
+    "/api/auth/handshake/:code",
+    asyncRoute(async (req, res) => {
+      const status = await store.handshakeStatus(idOf2(req, "code"));
+      res.json({ status });
+    })
+  );
+
+  app.post(
+    "/api/auth/handshake/:code/approve",
+    asyncRoute(async (req, res) => {
+      // Onay yalnizca etkileşimli tarayıcı oturumuyla (Supabase JWT) — PAT ile değil.
+      const user = await getUserFromRequest(req);
+      if (!user) throw new StoreError("Onay icin giris yapilmis oturum gerekli", 401);
+      const ok = await store.completeHandshake(idOf2(req, "code"), user.id);
+      if (!ok) throw new StoreError("Handshake bulunamadi veya suresi doldu", 404);
+      res.json({ approved: true });
+    })
+  );
+
   // ---- stateless MCP over HTTP ----
   app.post(
     "/mcp",
     asyncRoute(async (req, res) => {
-      // initialize, ping ve tools/list istekleri IDE el sikismasidir; her zaman izin ver
+      // initialize/ping/tools/list IDE el sikismasidir; auth_login/auth_poll ise
+      // kimliksiz cihaz-akisi girisidir — ikisi de her zaman acik.
+      const toolName: string | undefined = req.body?.params?.name;
       const isDiscovery =
         req.body?.method === "initialize" ||
         req.body?.method === "tools/list" ||
-        req.body?.method === "ping";
+        req.body?.method === "ping" ||
+        (req.body?.method === "tools/call" && (toolName === "auth_login" || toolName === "auth_poll"));
 
       if (info.authRequired && !isDiscovery) {
         const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
@@ -796,7 +820,7 @@ export function createApp(
             error: {
               code: -32001,
               message:
-                "Relay MCP baglandi! Projelerinizi yonetmek icin Authorization basligina kendi anahtarinizi ekleyin: Bearer rk_... (Ayarlar sayfasinda uretebilirsiniz). https://relay-mcp.com/#/guide",
+                "Kimlik dogrulamasi gerekli. Yapiyi tamamladin ama anahtar yoksa auth_login aracini cagir: sana tarayicidan onaylayacagin bir baglanti verir, ardindan auth_poll ile apiKey alip Authorization basligina 'Bearer <apiKey>' olarak yazarsin. Alternatif: Ayarlar sayfasindan rk_ anahtari uret.",
             },
           });
           return;
@@ -805,7 +829,10 @@ export function createApp(
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
       });
-      const server: McpServer = buildMcpServer(store, { actorId: actorOf(req) });
+      const server: McpServer = buildMcpServer(store, {
+        actorId: actorOf(req),
+        publicOrigin: `${req.protocol}://${req.get("host")}`,
+      });
       res.on("close", () => {
         void transport.close();
         void server.close();

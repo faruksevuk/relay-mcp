@@ -18,9 +18,10 @@ function errText(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
 }
 
-export function buildMcpServer(store: IStore, actor?: ActorCtx): McpServer {
+export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?: string }): McpServer {
   const server = new McpServer({ name: "relay", version: "0.4.0" });
   const ctx = (): ActorCtx => ({ actorId: actor?.actorId });
+  const origin = actor?.publicOrigin ?? "https://relay-mcp.com";
 
   server.registerTool(
     "list_projects",
@@ -337,6 +338,61 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx): McpServer {
           totals,
           nextStep: "Call overview, then loop next_action until action=done (/relay).",
         });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "auth_login",
+    {
+      title: "Start browser login to connect an account",
+      description:
+        "Passwordless connect (device flow): returns a short-lived URL the HUMAN must open in a browser to approve access with their Relay account. Call this BEFORE any other tool when requests come back unauthorized and no API key is configured. Then show the URL prominently, wait, and poll auth_poll with the returned code until status=ok.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const { code } = await store.createHandshake();
+        return json({
+          url: `${origin}/#/connect/${code}`,
+          code,
+          expiresInSeconds: 600,
+          instruction:
+            `Show this URL to the human and ask them to open it and approve: ${origin}/#/connect/${code} . ` +
+            "Then call auth_poll({code}) every ~5 seconds until status=ok; save the returned apiKey into this MCP server's Authorization header config, then verify with whoami.",
+        });
+      } catch (e) {
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
+    "auth_poll",
+    {
+      title: "Poll a pending browser login",
+      description: "Poll the handshake created by auth_login. status=pending means the human has not approved yet.",
+      inputSchema: {
+        code: z.string().min(4),
+      },
+    },
+    async ({ code }) => {
+      try {
+        const st = await store.handshakeStatus(code);
+        if (st === "pending") return json({ status: "pending", retryInSec: 5 });
+        if (st === "completed") {
+          const got = await store.consumeHandshake(code, "agent-login");
+          if (!got) return json({ status: "expired" });
+          return json({
+            status: "ok",
+            apiKey: got.apiKey,
+            instruction:
+              'Store this apiKey as the MCP server\'s Authorization header ("Bearer <apiKey>") in your client config, then call whoami to verify.',
+          });
+        }
+        return json({ status: st });
       } catch (e) {
         return errText(String(e));
       }

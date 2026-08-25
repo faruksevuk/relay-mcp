@@ -836,4 +836,45 @@ export class PgStore implements IStore {
     fs.writeFileSync(file, stamped, "utf8");
     return { key, path: file, bytes: Buffer.byteLength(stamped, "utf8") };
   }
+
+  // ==== Cihaz-akisi login handshake ====
+
+  private static HANDSHAKE_TTL_S = 10 * 60;
+
+  async createHandshake(): Promise<{ code: string }> {
+    const code = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+    await this.sql`insert into auth_handshakes (code) values (${code})`;
+    return { code };
+  }
+
+  async handshakeStatus(
+    code: string
+  ): Promise<"pending" | "completed" | "expired" | "consumed" | "notfound"> {
+    const rows = await this.sql`select status, created_at from auth_handshakes where code = ${code}`;
+    if (!rows[0]) return "notfound";
+    const ageS = (Date.now() - new Date(rows[0].created_at as Date).getTime()) / 1000;
+    if (ageS > PgStore.HANDSHAKE_TTL_S && rows[0].status !== "consumed") return "expired";
+    return rows[0].status as "pending" | "completed" | "consumed";
+  }
+
+  async completeHandshake(code: string, accountId: string): Promise<boolean> {
+    const rows = await this.sql`
+      update auth_handshakes
+      set status = 'completed', account_id = ${accountId}, completed_at = now()
+      where code = ${code} and status = 'pending'
+        and created_at > now() - interval '10 minutes'
+      returning code`;
+    return rows.length > 0;
+  }
+
+  async consumeHandshake(code: string, label: string): Promise<{ apiKey: string } | null> {
+    const rows = await this.sql`
+      select account_id from auth_handshakes
+      where code = ${code} and status = 'completed' and consumed_at is null
+        and created_at > now() - interval '10 minutes'`;
+    if (!rows[0]?.account_id) return null;
+    const key = await this.createApiKey(label, String(rows[0].account_id));
+    await this.sql`update auth_handshakes set status = 'consumed', consumed_at = now() where code = ${code}`;
+    return { apiKey: key.key };
+  }
 }

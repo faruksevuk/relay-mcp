@@ -86,7 +86,7 @@ Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için 
 4. **Uygulat:** *"Onaylı planı claim_task ile al, repoPath içinde uygula, bitince report_result gönder."*
    Görev otomatik `done` olur; değişen dosyalar/testler panoya düşer.
 
-## MCP Araçları (15)
+## MCP Araçları (17)
 
 | Araç | İşlev |
 |---|---|
@@ -104,6 +104,8 @@ Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için 
 | `kb_get` / `kb_put` | Proje bilgi tabanı oku/yaz (`.relay/kb`) — self-healing RAG |
 | `analyze_task` | Görev yorumunu önbelleğe al (görsel bir kez okunur) |
 | `whoami` | Kurulum sonrası bağlantı/hesap teyidi + iş özeti |
+| `auth_login` | Tarayıcıdan hesap bağlama (cihaz-akışı): onay URL'i üretir |
+| `auth_poll` | Bekleyen girişi yoklar; onayda tek kullanımlık PAT döner |
 
 > Bulutta (`AUTH_REQUIRED=true`) tüm araçlar PAT sahibinin hesabına göre kapsamlanır.
 

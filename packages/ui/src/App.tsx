@@ -11,6 +11,7 @@ import { Settings } from "./pages/Settings";
 import { Guide } from "./pages/Guide";
 import { PortalPage } from "./pages/PortalPage";
 import { LoginPage } from "./pages/Login";
+import { ConnectPage } from "./pages/ConnectPage";
 import { CommandPalette, useCommandPalette } from "./components/CommandPalette";
 import { Toaster } from "./components/Toast";
 import { getSession } from "./session";
@@ -134,6 +135,9 @@ function AppShell({ view, route }: { view: string; route: string[] }) {
       content = (
         <LoginPage mode={view === "register" ? "signup" : "signin"} onAuthed={() => force((x) => x + 1)} />
       );
+      break;
+    case "connect":
+      content = <ConnectPage code={route[1] ?? ""} />;
       break;
     default:
       content = (

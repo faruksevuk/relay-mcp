@@ -162,6 +162,8 @@ export class Store implements IStore {
   readonly dataDir: string;
   private data: DbShape;
   private lastMtime = 0;
+  /** Cihaz-akisi handshake'leri — kisa omurlu, dosyaya yazilmaz. */
+  private handshakes = new Map<string, { createdAt: number; status: "pending" | "completed" | "consumed"; accountId?: string }>();
 
   constructor(dataDir: string) {
     this.dataDir = dataDir;
@@ -982,5 +984,45 @@ export class Store implements IStore {
     } catch {
       return undefined;
     }
+  }
+
+  // ================= Cihaz-akisi login handshake =================
+
+  static HANDSHAKE_TTL_MS = 10 * 60_000;
+
+  async createHandshake(): Promise<{ code: string }> {
+    const code = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+    this.handshakes.set(code, { createdAt: Date.now(), status: "pending" });
+    // eski kayitlari temizle
+    for (const [k, v] of this.handshakes) {
+      if (Date.now() - v.createdAt > Store.HANDSHAKE_TTL_MS * 2) this.handshakes.delete(k);
+    }
+    return { code };
+  }
+
+  async handshakeStatus(
+    code: string
+  ): Promise<"pending" | "completed" | "expired" | "consumed" | "notfound"> {
+    const h = this.handshakes.get(code);
+    if (!h) return "notfound";
+    if (Date.now() - h.createdAt > Store.HANDSHAKE_TTL_MS) return "expired";
+    return h.status;
+  }
+
+  async completeHandshake(code: string, accountId: string): Promise<boolean> {
+    const h = this.handshakes.get(code);
+    if (!h || Date.now() - h.createdAt > Store.HANDSHAKE_TTL_MS || h.status !== "pending") return false;
+    h.status = "completed";
+    h.accountId = accountId;
+    return true;
+  }
+
+  async consumeHandshake(code: string, label: string): Promise<{ apiKey: string } | null> {
+    const h = this.handshakes.get(code);
+    if (!h || Date.now() - h.createdAt > Store.HANDSHAKE_TTL_MS) return null;
+    if (h.status !== "completed" || !h.accountId) return null;
+    this.handshakes.delete(code);
+    const key = await this.createApiKey(label, h.accountId);
+    return { apiKey: key.key };
   }
 }

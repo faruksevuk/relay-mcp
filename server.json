@@ -21,7 +21,10 @@
     { "name": "report_result", "description": "Report done/failed with changed files" },
     { "name": "kb_get", "description": "Read project knowledge base doc" },
     { "name": "kb_put", "description": "Write knowledge base doc" },
-    { "name": "analyze_task", "description": "Cache one-time interpretation of a task" }
+    { "name": "analyze_task", "description": "Cache one-time interpretation of a task" },
+    { "name": "whoami", "description": "Verify connection and account scope" },
+    { "name": "auth_login", "description": "Start browser-based account connect (device flow)" },
+    { "name": "auth_poll", "description": "Poll a pending browser login for the API key" }
   ],
   "transports": [
     { "type": "stdio", "command": "node", "args": ["packages/server/dist/index.js", "mcp"] },

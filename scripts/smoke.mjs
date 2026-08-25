@@ -210,10 +210,12 @@ try {
     "kb_put",
     "analyze_task",
     "whoami",
+    "auth_login",
+    "auth_poll",
   ]) {
     assert.ok(toolNames.includes(expected), `tool eksik: ${expected}`);
   }
-  console.log("✓ 15 araç kayıtlı");
+  console.log("✓ 17 araç kayıtlı");
 
   const who = JSON.parse((await callTool(client, "whoami")).content[0].text);
   assert.equal(who.mode, "local", "yerel modda whoami local demeli");
