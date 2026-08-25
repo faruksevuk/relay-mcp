@@ -508,7 +508,7 @@ export class PgStore implements IStore {
       return {
         action: "continue_work",
         instruction:
-          "Bu plan daha once claim edildi ama tamamlanmamis. Kaldigin yerden surdur; bitirirse report_result(outcome=done), tikanirsan report_result(outcome=failed) cagir.",
+          "This plan was claimed earlier but never finished. Continue from where it stopped; call report_result(outcome=done) when finished, or report_result(outcome=failed) if stuck.",
         plan: busy,
         task: tasks.find((t) => t.id === busy.taskId),
         project: await this.getProject(busy.projectId),
@@ -523,7 +523,7 @@ export class PgStore implements IStore {
       return {
         action: "apply",
         instruction:
-          "claim_task(planId) cagir, ardindan plani project.repoPath icinde uygula; bitince report_result gonder.",
+          "Call claim_task(planId), then implement the plan inside project.repoPath; when done, send report_result.",
         planId: approved.id,
         planTitle: approved.title,
         project: await this.getProject(approved.projectId),
@@ -549,7 +549,7 @@ export class PgStore implements IStore {
         return {
           action: "replan",
           instruction:
-            "Bu plan reddedildi veya basarisiz oldu; sebebini oku ve submit_plan ile supersedesPlanId=<bu planin id> gondererek YENI taslak uret. Dogrulama bolumu zorunlu.",
+            "This plan was rejected or failed; read its reason and produce a NEW draft via submit_plan using supersedesPlanId=<this plan id>. A verification section is mandatory.",
           reason,
           rejectedPlan: r,
           task: tasks.find((t) => t.id === r.taskId),
@@ -574,7 +574,7 @@ export class PgStore implements IStore {
           return {
             action: "kb_onboard",
             instruction:
-              "ILK ADIM: projenin bilgi tabanini olustur. Repo'yu gez (klasorler, package.json, route tanimlari, ana bilesenler) ve kb_put ile su anahtarlari doldur: overview, stack, structure (klasor haritasi + her onemli dosya icin tek satir amac + entry point'ler), screens (varsa route->amac tablosu), flows, conventions. structure.md hizli referans katmanidir; agent'lar cogu soruyu buradan cozer.",
+              "FIRST STEP: build this project's knowledge base. Explore the repo (folders, package.json, route definitions, key components) and fill these keys via kb_put: overview, stack, structure (folder map + one-line purpose per important file + entry points), screens (route->purpose table if any), flows, conventions. structure.md is the fast-reference layer; agents resolve most questions from it.",
             project,
             kbDir,
           };
@@ -624,10 +624,10 @@ export class PgStore implements IStore {
       return {
         action: "plan",
         instruction:
-          "Gorevi oku, anlamlandir ve submit_plan ile bolumlu taslak uret. Insan onayi olmadan uygulamaya girisme. " +
-          (kbDir ? `ONCE BAGLAM: ${kbDir}\\overview.md ve structure.md varsa Read ile oku. ` : "") +
-          "Gorsel ekleri varsa mutlak yollardan Read ile incele; url verilmisse PAT basligiyle indir (curl -H 'Authorization: Bearer rk_...'). " +
-          "DOGURLAMA SOZLESMESI: affectedFiles'taki her dosyayi submit_plan'dan once Read et; sembolleri kodda teyit et; KB eksik/yanlissa kendi incele ve bulgunu kb_put ile yaz; plana zorunlu 'Doğrulama' bolumu ekle (hangi dosyalar okundu). 'KB'de yok' != 'kodda yok'.",
+          "Read the task, interpret it, and submit a sectioned draft via submit_plan. Never start implementation without human approval. " +
+          (kbDir ? `FIRST CONTEXT: if ${kbDir}\\overview.md and structure.md exist, Read them. ` : "") +
+          "For image attachments, Read from absolute paths; if a url is given instead, download it with the PAT header (curl -H 'Authorization: Bearer rk_...'). " +
+          "VERIFICATION CONTRACT: Read every file listed in affectedFiles BEFORE calling submit_plan; confirm symbols in code; if the KB is missing/wrong, investigate yourself and write findings back via kb_put; include a mandatory 'Doğrulama' section listing what you read. 'Not in KB' does not mean 'not in code'.",
         task: {
           ...fresh,
           attachments: (fresh.attachments ?? []).map((a) => ({
@@ -641,7 +641,7 @@ export class PgStore implements IStore {
       };
     }
 
-    return { action: "done", instruction: "Su anda senin yapacagin bir is yok." };
+    return { action: "done", instruction: "Nothing for you to do right now." };
   }
 
   // ---- Personal Access Tokens (rk_...) ----

@@ -37,6 +37,16 @@ const TR = {
   demoRejectHint: "Demo: red sebebini yaz, AI revize ederdi",
   demoApprovedEmpty: "Onaylandı — ajan üstlendi.",
   cols: ["Görevler", "Plan · İnceleme", "Uygulama", "Tamamlananlar"] as string[],
+  dTaskTitle: "Karanlık modda buton kontrastı zayıf",
+  dTaskBody: "WCAG AA standardına çekilmeli.",
+  dPlanTitle: "Kontrast optimizasyonu",
+  dPlanBody: "--accent WCAG AA 4.5:1'e çekilecek.",
+  dVerify: "Doğrulama",
+  dVerifyNote: "styles.css okundu; mevcut oran 3.1:1 ölçüldü.",
+  dApprove: "Onayla",
+  dReject: "Reddet",
+  dRunning: "Cursor repoda çalışıyor…",
+  dOldTitle: "Navbar responsive mobil menü",
   logosTitle: "Tüm popüler AI geliştirme araçlarıyla doğrudan entegre",
   setupTitle: "Kurulum: bir prompt, iki adım",
   setupSub1: "Ajanını seç; promptu sohbete yapıştır. Ajan MCP bağlantısını kendisi kurar,",
@@ -83,6 +93,16 @@ const EN = {
   demoRejectHint: "Demo: you would write a rejection reason here",
   demoApprovedEmpty: "Approved — the agent claimed it.",
   cols: ["Tasks", "Plan · Review", "In Flight", "Completed"] as string[],
+  dTaskTitle: "Dark-mode button contrast is too low",
+  dTaskBody: "Should meet WCAG AA.",
+  dPlanTitle: "Contrast optimization",
+  dPlanBody: "Raise --accent to WCAG AA 4.5:1.",
+  dVerify: "Verification",
+  dVerifyNote: "Read styles.css; measured ratio 3.1:1.",
+  dApprove: "Approve",
+  dReject: "Reject",
+  dRunning: "Cursor is working in the repo…",
+  dOldTitle: "Navbar mobile menu responsiveness",
   logosTitle: "Directly integrated with every popular AI coding tool",
   setupTitle: "Setup: one prompt, two steps",
   setupSub1: "Pick an agent and paste the prompt into its chat. It connects MCP itself, installs the",
@@ -118,7 +138,7 @@ export function Landing() {
 
   const [selectedAgent, setSelectedAgent] = useState("cursor");
   const currentAgent = AGENT_REGISTRY.find((a) => a.id === selectedAgent) ?? AGENT_REGISTRY[0];
-  const setupPrompt = generateAllInOnePrompt(currentAgent, localStorage.getItem("relay_active_key") ?? "");
+  const setupPrompt = generateAllInOnePrompt(currentAgent, localStorage.getItem("relay_active_key") ?? "", lang === "en" ? "en" : "tr");
 
   return (
     <div className="page wide">
@@ -293,8 +313,8 @@ function DemoBoard({
       <div className="cards" style={{ marginTop: 10 }}>
         <div className="card">
           <div className="card-top"><span className="badge b-new"><span className="dot" />{taskLabels.new}</span></div>
-          <strong style={{ fontSize: 13 }}>Karanlık modda buton kontrastı zayıf</strong>
-          <p className="card-body">WCAG AA standardına çekilmeli.</p>
+          <strong style={{ fontSize: 13 }}>{C.dTaskTitle}</strong>
+          <p className="card-body">{C.dTaskBody}</p>
         </div>
       </div>
     </div>
@@ -308,14 +328,14 @@ function DemoBoard({
         ) : (
           <div className="card">
             <div className="card-top"><span className="badge b-draft"><span className="dot" />{draftLabels.draft}</span><span className="chip accent">2</span></div>
-            <strong style={{ fontSize: 13 }}>Kontrast optimizasyonu</strong>
-            <p className="card-body">--accent WCAG AA 4.5:1'e çekilecek.</p>
-            <details className="sections"><summary>Doğrulama</summary>
-              <div className="plan-section"><p>styles.css okundu; mevcut oran 3.1:1 ölçüldü.</p></div>
+            <strong style={{ fontSize: 13 }}>{C.dPlanTitle}</strong>
+            <p className="card-body">{C.dPlanBody}</p>
+            <details className="sections"><summary>{C.dVerify}</summary>
+              <div className="plan-section"><p>{C.dVerifyNote}</p></div>
             </details>
             <div className="tcard-actions">
-              <button className="btn primary sm" onClick={() => setApproved(true)}><IconCheck size={13} /> Onayla</button>
-              <button className="btn danger sm" onClick={() => toast(C.demoRejectHint)}>Reddet</button>
+              <button className="btn primary sm" onClick={() => setApproved(true)}><IconCheck size={13} /> {C.dApprove}</button>
+              <button className="btn danger sm" onClick={() => toast(C.demoRejectHint)}>{C.dReject}</button>
             </div>
           </div>
         )}
@@ -329,8 +349,8 @@ function DemoBoard({
         {approved && (
           <div className="card" style={{ animation: "pageIn .3s var(--e-out)" }}>
             <div className="card-top"><span className="badge b-in_progress"><span className="dot" />{progLabels.in_progress}</span></div>
-            <strong style={{ fontSize: 13 }}>Kontrast optimizasyonu</strong>
-            <p className="card-body">Cursor repoda çalışıyor…</p>
+            <strong style={{ fontSize: 13 }}>{C.dPlanTitle}</strong>
+            <p className="card-body">{C.dRunning}</p>
           </div>
         )}
       </div>
@@ -343,14 +363,14 @@ function DemoBoard({
         {approved && (
           <div className="card" style={{ animation: "pageIn .3s var(--e-out) .1s both" }}>
             <div className="card-top"><span className="badge b-done"><span className="dot" />{doneLabels.done}</span></div>
-            <strong style={{ fontSize: 13 }}>Kontrast optimizasyonu</strong>
+            <strong style={{ fontSize: 13 }}>{C.dPlanTitle}</strong>
             <ul className="result-files"><li>src/styles/tokens.css</li></ul>
             <p className="hint">✓ build · ✓ smoke</p>
           </div>
         )}
         <div className="card" style={{ opacity: 0.75 }}>
           <div className="card-top"><span className="badge b-done"><span className="dot" />{doneLabels.done}</span></div>
-          <strong style={{ fontSize: 13 }}>Navbar responsive mobil menü</strong>
+          <strong style={{ fontSize: 13 }}>{C.dOldTitle}</strong>
         </div>
       </div>
     </div>

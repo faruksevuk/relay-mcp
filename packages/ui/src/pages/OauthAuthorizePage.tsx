@@ -7,7 +7,43 @@ import { IconAlert, IconBolt, IconCheckCircle } from "../components/icons";
  * Path-tabanlı OAuth /authorize sayfası: istemciler tarayıcıyı
  * https://relay-mcp.com/oauth/authorize?... adresine açar; SPA burada devralır.
  */
+
+/** Bağımsız sayfalar (navbar'sız) için dil — localStorage'dan okunur. */
+function useLocalLang(): "en" | "tr" {
+  const [l] = useState<string>(() => (localStorage.getItem("relay-lang") === "en" ? "en" : "tr"));
+  return l as "en" | "tr";
+}
+
+const OT = {
+  en: {
+    title: "Authorization request", checking: "Checking…",
+    invalid: "Invalid authorization request. Check the client setup.", home: "Home",
+    fullAccess: ["wants", "full access to your Relay account: reading/creating tasks, planning, and applying approved plans in your repos. You can revoke anytime in Settings."],
+    approve: "Approve", approving: "Approving…",
+    needLogin: "Sign in to continue.", email: "Email", pass: "Password",
+    signupCta: "Register & approve", signinCta: "Sign in & approve",
+    switchSignin: "Sign in", switchSignup: "Register",
+    haveAccPrefix: "Already have an account?", noAccPrefix: "No account yet?",
+    doneT: "Approved — redirecting", doneFallback: "If automatic redirection didn't start, click here",
+    unknownApp: "Unknown application",
+  },
+  tr: {
+    title: "Yetkilendirme isteği", checking: "Kontrol ediliyor…",
+    invalid: "Geçersiz yetkilendirme isteği. İstemcinin kurulumunu kontrol et.", home: "Ana sayfa",
+    fullAccess: ["", "Relay hesabına tam erişim istiyor: görevleri okuma/ekleme, planlama ve onaylı planları repolarında uygulama dahil. Onaylarsan Ayarlar'dan tek tıkla iptal edebilirsin."],
+    approve: "Onayla", approving: "Onaylanıyor…",
+    needLogin: "Devam etmek için giriş yap.", email: "E-posta", pass: "Şifre",
+    signupCta: "Kaydol ve onayla", signinCta: "Giriş yap ve onayla",
+    switchSignin: "Giriş yap", switchSignup: "Kaydol",
+    haveAccPrefix: "Hesabın var mı?", noAccPrefix: "Hesabın yok mu?",
+    doneT: "Onaylandı — yönlendiriliyorsun", doneFallback: "Otomatik yönlendirme çalışmadıysa tıkla",
+    unknownApp: "Bilinmeyen uygulama",
+  },
+} as const;
+
 export function OauthAuthorizePage() {
+  const lang = useLocalLang();
+  const T = OT[lang];
   const [params] = useState(() => new URLSearchParams(window.location.search));
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
@@ -105,28 +141,28 @@ export function OauthAuthorizePage() {
             <RelayLogo size={26} />
             <span>Relay</span>
           </a>
-          <h1 style={{ fontSize: 18, fontWeight: 650 }}>Yetkilendirme isteği</h1>
+          <h1 style={{ fontSize: 18, fontWeight: 650 }}>{T.title}</h1>
         </div>
 
-        {phase === "loading" && <p className="empty">Kontrol ediliyor…</p>}
+        {phase === "loading" && <p className="empty">{T.checking}</p>}
 
         {phase === "invalid" && (
           <>
             <div className="banner error">
               <IconAlert size={15} />
-              <span>Geçersiz yetkilendirme isteği. İstemcinin kurulumunu kontrol et.</span>
+              <span>{T.invalid}</span>
             </div>
-            <a className="btn secondary block" href="#/">Ana sayfa</a>
+            <a className="btn secondary block" href="#/">{T.home}</a>
           </>
         )}
 
         {phase === "done" && (
           <div className="empty-state" style={{ padding: "16px 4px" }}>
             <IconCheckCircle size={30} style={{ color: "var(--ok)" }} />
-            <p className="t">Onaylandı — yönlendiriliyorsun</p>
+            <p className="t">{T.doneT}</p>
             {redirectTarget && (
               <a className="btn secondary sm" href={redirectTarget}>
-                Otomatik yönlendirme çalışmadıysa tıkla
+                {T.doneFallback}
               </a>
             )}
           </div>
@@ -137,11 +173,10 @@ export function OauthAuthorizePage() {
             <div className="card" style={{ background: "var(--bg-raised)", marginBottom: 16 }}>
               <div className="row" style={{ gap: 10 }}>
                 <IconBolt size={18} style={{ color: "var(--accent)", flex: "none" }} />
-                <strong style={{ fontSize: 14.5 }}>{clientName ?? "Bilinmeyen uygulama"}</strong>
+                <strong style={{ fontSize: 14.5 }}>{clientName ?? T.unknownApp}</strong>
               </div>
               <p className="hint" style={{ margin: "8px 0 0" }}>
-                Relay hesabına <strong>tam erişim</strong> istiyor: görevleri okuma/ekleme, plan üretme ve
-                onaylı planları repolarında uygulama dahil. Onaylarsan tek tıkla Ayarlar&apos;dan iptal edebilirsin.
+                <strong>{clientName ?? T.unknownApp}</strong> {T.fullAccess[0]}<strong>{T.fullAccess[1]}</strong>
               </p>
             </div>
             {err && (
@@ -152,7 +187,7 @@ export function OauthAuthorizePage() {
             )}
             {phase === "ready" && (
               <button className="btn primary lg block" disabled={busy} onClick={() => void approve()}>
-                {busy ? "Onaylanıyor…" : "Onayla"}
+                {busy ? T.approving : T.approve}
               </button>
             )}
           </>
@@ -160,30 +195,28 @@ export function OauthAuthorizePage() {
 
         {phase === "needlogin" && (
           <>
-            <p className="muted small" style={{ marginBottom: 12, textAlign: "center" }}>
-              Devam etmek için giriş yap.
-            </p>
+            <p className="muted small" style={{ marginBottom: 12, textAlign: "center" }}>{T.needLogin}</p>
             <form onSubmit={(e) => void submitAuth(e)} className="form">
               <label className="field">
-                E-posta
+                {T.email}
                 <input type="email" value={email} onChange={(e2) => setEmail(e2.target.value)} required autoFocus />
               </label>
               <label className="field">
-                Şifre
+                {T.pass}
                 <input type="password" value={password} onChange={(e2) => setPassword(e2.target.value)} minLength={8} required />
               </label>
               <button className="btn primary lg block" disabled={busy || !email || password.length < 8}>
-                {busy ? "…" : signup ? "Kaydol ve onayla" : "Giriş yap ve onayla"}
+                {busy ? "…" : signup ? T.signupCta : T.signinCta}
               </button>
             </form>
             <p className="muted small" style={{ textAlign: "center", marginTop: 14 }}>
-              {signup ? "Hesabın var mı? " : "Hesabın yok mu? "}
+              {signup ? T.haveAccPrefix + " " : T.noAccPrefix + " "}
               <button
                 className="btn ghost sm"
                 onClick={() => setSignup(!signup)}
                 style={{ padding: "2px 6px", color: "var(--accent)", fontWeight: 600 }}
               >
-                {signup ? "Giriş yap" : "Kaydol"}
+                {signup ? T.switchSignin : T.switchSignup}
               </button>
             </p>
           </>

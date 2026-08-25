@@ -3,7 +3,25 @@ import type { FormEvent } from "react";
 import { RelayLogo } from "../components/BrandMarks";
 import { IconAlert } from "../components/icons";
 
+const L = {
+  tr: {
+    signupTitle: "Hesap oluştur", signinTitle: "Giriş yap",
+    signupSub: "Projelerini ve onay panonu yönetmek için kaydol.", signinSub: "Panona erişmek için oturum aç.",
+    email: "E-posta", pass: "Şifre", passPh: "en az 8 karakter", pass2: "Şifre (tekrar)", pass2Ph: "şifreni tekrar gir",
+    mismatch: "Şifreler birbiriyle uyuşmuyor.", createCta: "Hesap oluştur ve başla", signinCta: "Giriş yap",
+    busy: "Bekle…", haveAcc: "Hesabın var mı?", noAcc: "Hesabın yok mu?", goSignin: "Giriş yap", goSignup: "Ücretsiz kaydol",
+  },
+  en: {
+    signupTitle: "Create account", signinTitle: "Sign in",
+    signupSub: "Sign up to manage your projects and approval board.", signinSub: "Sign in to access your board.",
+    email: "Email", pass: "Password", passPh: "at least 8 characters", pass2: "Password (again)", pass2Ph: "repeat your password",
+    mismatch: "Passwords do not match.", createCta: "Create account & start", signinCta: "Sign in",
+    busy: "Working…", haveAcc: "Already have an account?", noAcc: "No account yet?", goSignin: "Sign in", goSignup: "Register free",
+  },
+} as const;
+
 export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAuthed: () => void }) {
+  const L_ = localStorage.getItem("relay-lang") === "en" ? L.en : L.tr;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -24,7 +42,7 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
     setBusy(true);
     setErr(null);
     if (mode === "signup" && password !== passwordConfirm) {
-      setErr("Şifreler birbiriyle uyuşmuyor.");
+      setErr(L_.mismatch);
       setBusy(false);
       return;
     }
@@ -64,12 +82,10 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
             <span>Relay</span>
           </a>
           <h1 style={{ fontSize: 19, fontWeight: 650 }}>
-            {mode === "signup" ? "Hesap oluştur" : "Giriş yap"}
+            {mode === "signup" ? L_.signupTitle : L_.signinTitle}
           </h1>
           <p className="muted small" style={{ marginTop: 4 }}>
-            {mode === "signup"
-              ? "Projelerini ve onay panonu yönetmek için kaydol."
-              : "Panona erişmek için oturum aç."}
+            {mode === "signup" ? L_.signupSub : L_.signinSub}
           </p>
         </div>
 
@@ -82,32 +98,32 @@ export function LoginPage({ mode, onAuthed }: { mode: "signin" | "signup"; onAut
 
         <form onSubmit={submit} className="form">
           <label className="field">
-            E-posta
+            {L_.email}
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="sen@sirket.com" autoFocus required />
           </label>
           <label className="field">
-            Şifre
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="en az 8 karakter" minLength={8} required />
+            {L_.pass}
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={L_.passPh} minLength={8} required />
           </label>
           {mode === "signup" && (
             <label className="field">
-              Şifre (tekrar)
-              <input type="password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} placeholder="şifreni tekrar gir" minLength={8} required />
+              {L_.pass2}
+              <input type="password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} placeholder={L_.pass2Ph} minLength={8} required />
             </label>
           )}
           <button
             className="btn primary lg block"
             disabled={busy || !email || password.length < 8 || (mode === "signup" && passwordConfirm.length < 8)}
           >
-            {busy ? "Bekle…" : mode === "signup" ? "Hesap oluştur ve başla" : "Giriş yap"}
+            {busy ? L_.busy : mode === "signup" ? L_.createCta : L_.signinCta}
           </button>
         </form>
 
         <p className="muted small" style={{ textAlign: "center", marginTop: 18 }}>
           {mode === "signup" ? (
-            <>Hesabın var mı? <a href="#/login" style={{ color: "var(--accent)", fontWeight: 600 }}>Giriş yap</a></>
+            <>{L_.haveAcc} <a href="#/login" style={{ color: "var(--accent)", fontWeight: 600 }}>{L_.goSignin}</a></>
           ) : (
-            <>Hesabın yok mu? <a href="#/register" style={{ color: "var(--accent)", fontWeight: 600 }}>Ücretsiz kaydol</a></>
+            <>{L_.noAcc} <a href="#/register" style={{ color: "var(--accent)", fontWeight: 600 }}>{L_.goSignup}</a></>
           )}
         </p>
       </div>

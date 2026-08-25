@@ -68,7 +68,7 @@ export function Guide() {
   };
 
   const agent = AGENT_REGISTRY.find((a) => a.id === selectedAgent) ?? AGENT_REGISTRY[0];
-  const prompt = generateAllInOnePrompt(agent, activeKey);
+  const prompt = generateAllInOnePrompt(agent, activeKey, lang === "en" ? "en" : "tr");
 
   return (
     <div className="page wide">

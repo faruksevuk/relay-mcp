@@ -1,41 +1,41 @@
-# /relay-prepare — projeyi Relay'e ekle + hafızasını oluştur
+# /relay-prepare — register the project into Relay + build its memory
 
-Argümanlar:
-- **boş**: kayıtlı ama hafızası (.relay/kb) boş olan tüm projeleri hazırlar
-- **this**: bulunduğun klasörü (CLI oturumunun çalışma dizinini) proje olarak ekler + hafızasını oluşturur
-- **klasör yolu**: verilen klasörü ekler + hazırlar — örn: `/relay-prepare D:\repos\project-example`
+Arguments:
+- **empty**: prepare every registered project whose memory (.relay/kb) is empty
+- **this**: register the current working directory as a project and build its memory
+- **folder path**: register and prepare the given folder — e.g. `/relay-prepare D:\repos\project-example`
 
-## Akış
+## Flow
 
-### Boş argüman
-1. `list_projects` çağır.
-2. Her proje için `kb_get(projectId)` ile doküman listesini al; hiçbir .md yoksa o proje hazırlanacak listesine girer.
-3. Listeyi kullanıcıya göster ve her biri için aşağıdaki ONBOARDING adımlarını uygula.
+### Empty argument
+1. Call `list_projects`.
+2. For each project call `kb_get(projectId)` to list docs; projects with no .md files go on the to-prepare list.
+3. Show the list to the user and run the ONBOARDING steps below for each.
 
-### this / klasör yolu
-1. Klasörün var olduğunu doğrula; ad = son dizin adı (`D:\repos\project-example` → "project-example").
-2. `add_project` çağır — sunucu aynı repo yolunu (farklı CLI / farklı yol yazımı dahil) otomatik tanıyıp MEVCUT projeyi `existing:true` ile döndürür; gelen projectId'yi kullan, yeni kayıt açma.
-3. Yanıt `existing:false` ise proje yeni oluşturuldu demektir; her iki durumda da ONBOARDING ile devam et.
+### this / folder path
+1. Verify the folder exists; name = last directory segment (`D:\repos\project-example` → "project-example").
+2. Call `add_project` — the server recognizes the same repo path across CLIs and path styles and returns the EXISTING project with `existing:true`; use the returned projectId, never create a duplicate.
+3. If `existing:false`, the project was just created; continue with ONBOARDING either way.
 
-## ONBOARDING (her hazırlanacak proje için)
+## ONBOARDING (for each project being prepared)
 
-Çalışma mantığı: repo'yu GERÇEKTEN gez, tahmin yazma. Sıra:
+Working rule: actually EXPLORE the repo, never guess. Order:
 
-1. Giriş dosyaları: package.json (ad/deps/scripts), README, ana konfigürasyon dosyaları.
-2. Dizin haritası: derinlik 3'e kadar yürü (node_modules/dist/.git/build hariç); her önemli dizin/dosya için tek satır amaç.
-3. Route/ekran envanteri: route tanımlarını veya sayfa/bileşen klasörlerini bulup route→amaç tablosu çıkar.
-4. Aşağıdaki HER anahtar için `kb_put` çağır (Türkçe, yoğun, örnek yollu):
-   - overview: proje ne yapar, kimin için
-   - stack: dil/framework/kütüphaneler/build-test komutları
-   - structure: klasör haritası + entry point'ler
-   - screens: ekran/route tablosu (yoksa "UI yok" notu)
-   - flows: kritik akışlar
-   - conventions: isimlendirme, klasör kuralları, tuzaklar
-   - glossary: ürün terimleri
-5. Bitince özet ver: hangi proje, kaç doküman, öne çıkan bulgular.
+1. Entry files: package.json (name/deps/scripts), README, main config files.
+2. Directory map: walk to depth 3 (skip node_modules/dist/.git/build); one-line purpose per important folder/file.
+3. Route/screen inventory: find route definitions or page/component folders; produce a route→purpose table.
+4. Call `kb_put` for EVERY key below (concise, dense, real paths):
+   - overview: what the project does, for whom
+   - stack: language/framework/libraries/build-test commands
+   - structure: folder map + entry points
+   - screens: screen/route table ("no UI" note if none)
+   - flows: critical flows
+   - conventions: naming, folder rules, pitfalls
+   - glossary: product terms
+5. Finish with a summary: which project, how many docs, notable findings.
 
-## Kurallar
+## Rules
 
-- Yalnızca `.relay/kb` altına yazarsın; kod değiştirmezsin.
-- Büyük repoda önce iskelet, derinlik gerektikçe genişletilir.
-- Hazır olan projeleri atla ve raporda belirt.
+- You write ONLY under `.relay/kb`; you do not change code.
+- In a large repo, skeleton first; deepen as needed.
+- Skip already-prepared projects and say so in the report.

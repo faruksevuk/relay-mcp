@@ -981,7 +981,7 @@ export function createApp(
             error: {
               code: -32001,
               message:
-                "Kimlik dogrulamasi gerekli. Yapiyi tamamladin ama anahtar yoksa auth_login aracini cagir: sana tarayicidan onaylayacagin bir baglanti verir, ardindan auth_poll ile apiKey alip Authorization basligina 'Bearer <apiKey>' olarak yazarsin. Alternatif: Ayarlar sayfasindan rk_ anahtari uret.",
+                "Authentication required. If you already configured the server but have no key, call the auth_login tool: it gives you a browser approval URL, then auth_poll returns the apiKey to put in the Authorization header as 'Bearer <apiKey>'. Alternative: create an rk_ key on the Settings page.",
             },
           });
           return;

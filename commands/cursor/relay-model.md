@@ -1,19 +1,10 @@
-# /relay-model — planner ve apply rollerini ayarla
+# /relay-model — assign planner / apply roles
 
-Kullanıcının model/ajan tercihini Relay config'ine yazar. Argümansız çağrıldıysa mevcut durumu göster ve kullanıcıya sor.
+Manage role assignment for local workers mode via MCP tools:
 
-## Adımlar
+1. Call `get_relay_config` to show current assignments.
+2. Parse the user's request, e.g. "planner opus" or "apply codex".
+3. Apply with `set_role`: { "role": "planner", "agentId": "...", "extraArgs": ["--model","..."] }.
+4. Clearing: set_role accepts clear:true semantics by omitting agentId — confirm before clearing.
 
-1. `get_relay_config` aracını çağır; mevcut rolleri ve kayıtlı ajanları göster.
-2. Kullanıcı niyetini çöz:
-   - `/relay-model planner opus` → planner = mevcut CLI ajanı, extraArgs ["--model","opus"]
-   - `/relay-model apply codex gpt-5-mini` → apply = codex, extraArgs ["--model","gpt-5-mini"]
-   - `/relay-model clear` → her iki rolü temizle (tek ajan modu)
-   - Belirsizse sor: "Hangi rol (planner/apply), hangi ajan, hangi model?"
-3. `set_role` ile uygula; sonucu tek satır özetle.
-
-## Kurallar
-
-- agentId registry'den olmalı: claude-code | cursor | opencode | codex | antigravity | copilot-cli
-- Model flag'i araca göre değişir (claude: --model, codex: -m, opencode: -m …); emin değilsen kullanıcının yazdığını extraArgs olarak aynen geçir
-- Varsayılan davranış: rol atanmamışsa /relay'i başlattığın CLI ve model her şeyi yapar
+Note: roles only matter when RELAY_ENABLE_WORKERS=1 (local experimental mode). Without it, whatever CLI/model you are running does both planning and applying.

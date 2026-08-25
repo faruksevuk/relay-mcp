@@ -19,7 +19,7 @@ const COMMAND_SOURCES: Record<string, string> = {
 
 export function Settings() {
   const session = getSession();
-  const [t] = useT();
+  const [t, lang] = useT();
   const [selected, setSelected] = useState<string | null>("cursor");
   const [error, setError] = useState<string | null>(null);
   const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
@@ -90,7 +90,7 @@ export function Settings() {
   };
 
   const agent: AgentDef | undefined = AGENT_REGISTRY.find((a) => a.id === selected);
-  const prompt = agent ? generateAllInOnePrompt(agent, createdKey ?? localStorage.getItem("relay_active_key") ?? "") : "";
+  const prompt = agent ? generateAllInOnePrompt(agent, createdKey ?? localStorage.getItem("relay_active_key") ?? "", lang === "en" ? "en" : "tr") : "";
 
   return (
     <div className="page">
@@ -139,7 +139,7 @@ export function Settings() {
             <IconKey size={17} />
             <code>{createdKey}</code>
             <CopyButton text={createdKey} />
-            <span className="hint">Tekrar gösterilmeyecek — güvenli bir yere kopyala.</span>
+            <span className="hint">{lang === "en" ? "Shown once — copy it somewhere safe." : "Tekrar gösterilmeyecek — güvenli bir yere kopyala."}</span>
           </div>
         )}
 
@@ -209,13 +209,13 @@ export function Settings() {
 
       {/* ---- bağlı uygulamalar (OAuth) ---- */}
       <section className="settings-section">
-        <h2>Bağlı uygulamalar</h2>
-        <p className="sec-sub">
-          Hesabına OAuth ile bağlanan ajan/istemciler. İptal ettiğinde ilgili tüm erişim anahtarları anında düşer.
-        </p>
+        <h2>{lang === "en" ? "Connected apps" : "Bağlı uygulamalar"}</h2>
+        <p className="sec-sub">{lang === "en"
+          ? "Agents/clients connected via OAuth. Revoking immediately drops all their access tokens."
+          : "Hesabına OAuth ile bağlanan ajan/istemciler. İptal ettiğinde ilgili tüm erişim anahtarları anında düşer."}</p>
         <div className="card">
           {connections.length === 0 ? (
-            <p className="empty small">Henüz OAuth bağlantısı yok.</p>
+            <p className="empty small">{lang === "en" ? "No OAuth connections yet." : "Henüz OAuth bağlantısı yok."}</p>
           ) : (
             connections.map((c) => (
               <div key={c.client_id} className="row" style={{ justifyContent: "space-between", padding: "8px 2px", borderBottom: "1px solid var(--border)" }}>
@@ -232,7 +232,7 @@ export function Settings() {
                       .catch((e) => setError(String(e)))
                   }
                 >
-                  Kaldır
+                  {lang === "en" ? "Remove" : "Kaldır"}
                 </button>
               </div>
             ))
