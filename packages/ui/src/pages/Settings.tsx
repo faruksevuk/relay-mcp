@@ -116,13 +116,44 @@ export function Settings() {
         </div>
 
         {agent && (
-          <div className="term" style={{ marginTop: 16 }}>
-            <div className="term-bar">
-              <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
-              <span className="t mono">{agent.mcpConfigPath}</span>
-              <CopyButton text={prompt} />
+          <div style={{ marginTop: 16 }}>
+            <div className="card" style={{ marginBottom: 12, padding: "12px 14px" }}>
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 650 }}>
+                  {lang === "en" ? "Option 1: One-line CLI install (Fastest)" : "1. Seçenek: Tek satır CLI kurulumu (En Hızlı)"}
+                </span>
+                <CopyButton
+                  text={
+                    (createdKey ?? localStorage.getItem("relay_active_key"))
+                      ? `npx relay connect ${agent.id} --key ${createdKey ?? localStorage.getItem("relay_active_key")}`
+                      : `npx relay connect ${agent.id}`
+                  }
+                />
+              </div>
+              <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>
+                {(createdKey ?? localStorage.getItem("relay_active_key"))
+                  ? `npx relay connect ${agent.id} --key ${createdKey ?? localStorage.getItem("relay_active_key")}`
+                  : `npx relay connect ${agent.id}`}
+              </code>
+              <p className="hint" style={{ marginTop: 6, fontSize: 11.5 }}>
+                {lang === "en"
+                  ? "Or use environment variable: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"
+                  : "Veya ortam değişkeni referansıyla: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"}
+              </p>
             </div>
-            <pre>{prompt}</pre>
+
+            <div className="term">
+              <div className="term-bar">
+                <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
+                <span className="t mono">
+                  {lang === "en"
+                    ? `Option 2: Chat setup prompt (${agent.name})`
+                    : `2. Seçenek: Sohbet kurulum promptu (${agent.name})`}
+                </span>
+                <CopyButton text={prompt} />
+              </div>
+              <pre>{prompt}</pre>
+            </div>
           </div>
         )}
       </section>

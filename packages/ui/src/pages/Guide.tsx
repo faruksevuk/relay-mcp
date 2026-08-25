@@ -128,17 +128,45 @@ export function Guide() {
               </button>
             ))}
           </div>
-          <div className="term" style={{ marginTop: 18 }}>
-            <div className="term-bar">
-              <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
-              <span className="t">{agent.name} kurulum promptu ({agent.mcpConfigPath})</span>
-              <CopyButton text={prompt} />
+          <div style={{ marginTop: 18 }}>
+            <div className="card" style={{ marginBottom: 12, padding: "12px 14px" }}>
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 650 }}>
+                  {L ? "Option 1: One-line CLI install (Fastest)" : "1. Seçenek: Tek satır CLI kurulumu (En Hızlı)"}
+                </span>
+                <CopyButton
+                  text={
+                    activeKey
+                      ? `npx relay connect ${agent.id} --key ${activeKey}`
+                      : `npx relay connect ${agent.id}`
+                  }
+                />
+              </div>
+              <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>
+                {activeKey
+                  ? `npx relay connect ${agent.id} --key ${activeKey}`
+                  : `npx relay connect ${agent.id}`}
+              </code>
+              <p className="hint" style={{ marginTop: 6, fontSize: 11.5 }}>
+                {L
+                  ? "Or via environment variable: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"
+                  : "Veya ortam değişkeniyle: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"}
+              </p>
             </div>
-            <pre>{prompt}</pre>
+
+            <div className="term">
+              <div className="term-bar">
+                <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
+                <span className="t">
+                  {L
+                    ? `Option 2: Chat setup prompt (${agent.name})`
+                    : `2. Seçenek: Sohbet kurulum promptu (${agent.name})`}
+                </span>
+                <CopyButton text={prompt} />
+              </div>
+              <pre>{prompt}</pre>
+            </div>
           </div>
-          <p className="hint" style={{ marginTop: 10 }}>
-            Prompt ajan sohbetine yapıştırılır; ajan config dosyasını düzenler ve skill dosyasını indirir (ekstra test/script çalıştırmadan doğrudan kapanış yapar).
-          </p>
         </>
       )}
 

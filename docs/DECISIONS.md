@@ -280,4 +280,17 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 1. Antigravity skill hedef yolu kesin olarak kullanıcı-global dizinine çekildi: `~/.gemini/config/skills/relay/SKILL.md`. Böylece tüm projelerdeki oturumlarda `/relay` anında keşfedilir.
 2. `SKILL.md` ve `commands/relay.md`, tek bir **Birleşik Komut Ailesi (Unified Super-Skill)** olarak yeniden yapılandırıldı: `/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model` akışları tek dosya indirmeyle modele öğretildi.
 
+---
+
+## D-030 — `relay connect` CLI Otomasyonu ve Güvenli Env İndirection (`--key-env`) (2026-08-25)
+
+**Bağlam:** Ajan sohbetine prompt yapıştırarak kurulum yapmak insan etkileşimi gerektiriyor ve modellerin JSON/TOML yapılandırmasını tahrif etme riski taşıyordu. Ayrıca API anahtarlarının düz metin olarak dosyalarda saklanması güvenlik açığı oluşturuyordu.
+
+**Karar:**
+1. `relay connect [agent]` komutu eklendi: Terminalden tek satırla (`npx relay connect antigravity`, `npx relay connect cursor` vb.) çalışır; mevcut MCP konfigürasyonlarını (JSON/TOML) `.bak` yedeği alarak güvenle birleştirir ve global skill dosyasını ilgili dizine yazar.
+2. `--key-env <VAR>` desteği getirildi: PAT anahtarı düz metin yazılmak yerine `headers: { Authorization: "Bearer ${RELAY_API_KEY}" }` (Codex'te `bearer_token_env_var`, OpenCode'da `${env:VAR}`) olarak endireksiyon ile kaydedilir.
+3. Web arayüzünde (Settings, Guide, Landing) tek-satır CLI kopyalama butonu ve env kılavuzu sunuldu.
+
+
+
 

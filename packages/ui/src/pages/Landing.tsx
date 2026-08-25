@@ -235,7 +235,16 @@ export function Landing() {
             </button>
           ))}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 18 }}>
+        <div className="card" style={{ maxWidth: 720, marginTop: 14, padding: "12px 14px" }}>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 650 }}>
+              {lang === "en" ? "Terminal CLI install:" : "Terminalden tek komutla kurulum:"}
+            </span>
+            <CopyButton text={`npx relay connect ${currentAgent.id}`} />
+          </div>
+          <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>{`npx relay connect ${currentAgent.id}`}</code>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 14 }}>
           <div className="term">
             <TermBar label={`${currentAgent.name} — ${C.termSetupLabel}`} text={setupPrompt} />
             <pre>{setupPrompt}</pre>

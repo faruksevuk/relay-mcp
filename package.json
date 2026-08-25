@@ -16,6 +16,7 @@
     "dev:ui": "npm run dev --workspace @relay/ui",
     "smoke": "node scripts/smoke.mjs",
     "seed": "node scripts/seed-demo.mjs",
+    "connect": "node packages/server/dist/index.js connect",
     "start": "node packages/server/dist/index.js serve"
   }
 }

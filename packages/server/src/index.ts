@@ -11,6 +11,7 @@ import { createApp } from "./http.js";
 import { ConfigStore } from "./config.js";
 import { Scheduler } from "./scheduler.js";
 import { attachConfig } from "./mcp.js";
+import { runConnect } from "./connect.js";
 
 function loadEnvFiles(serverRoot: string) {
   const candidates = [
@@ -35,15 +36,21 @@ const USAGE = `Relay — proje -> gorev -> plan -> onay -> ajan orkestrasyon sun
 Kullanim:
   relay serve [--port 3777] [--data <dizin>]   REST API + web UI + HTTP MCP
   relay mcp    [--data <dizin>]                stdio MCP (ajanlar icin)
+  relay connect [agent] [--remote <url>] [--key <key>] [--key-env <VAR>]
+                                              Ajan MCP ve global skill kurulumu
 `;
 
 function resolveOptions() {
   const [command] = process.argv.slice(2);
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: process.argv.slice(3),
     options: {
       port: { type: "string" },
       data: { type: "string" },
+      remote: { type: "string" },
+      key: { type: "string" },
+      "key-env": { type: "string" },
+      "dry-run": { type: "boolean" },
     },
     strict: false,
     allowPositionals: true,
@@ -54,7 +61,12 @@ function resolveOptions() {
       path.join(process.cwd(), ".data")
   );
   const port = Number(values.port ?? process.env.RELAY_PORT ?? 3777);
-  return { command, dataDir, port };
+  const targetAgent = positionals[0];
+  const remoteUrl = (values.remote as string | undefined) ?? process.env.RELAY_PUBLIC_ORIGIN ?? "https://relay-mcp.com";
+  const key = (values.key as string | undefined) ?? process.env.RELAY_API_KEY;
+  const keyEnv = values["key-env"] as string | undefined;
+  const dryRun = Boolean(values["dry-run"]);
+  return { command, dataDir, port, targetAgent, remoteUrl, key, keyEnv, dryRun };
 }
 
 async function main() {
@@ -140,6 +152,18 @@ async function main() {
     const store: IStore = useDb ? new PgStore(dataDir) : new Store(dataDir);
     const server = buildMcpServer(store);
     await server.connect(new StdioServerTransport());
+    return;
+  }
+
+  if (command === "connect") {
+    const { targetAgent, remoteUrl, key, keyEnv, dryRun } = resolveOptions();
+    await runConnect({
+      agentId: targetAgent,
+      remoteUrl,
+      key,
+      keyEnv,
+      dryRun,
+    });
     return;
   }
 
