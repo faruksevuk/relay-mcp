@@ -10,7 +10,7 @@ create table if not exists oauth_clients (
 
 create table if not exists oauth_codes (
   code text primary key,
-  client_id text not null references oauth_clients(id) on delete cascade,
+  client_id text not null references oauth_clients(client_id) on delete cascade,
   account_id uuid not null,
   redirect_uri text not null,
   code_challenge text not null,
@@ -20,7 +20,7 @@ create table if not exists oauth_codes (
 create table if not exists oauth_tokens (
   refresh_hash text primary key,
   account_id uuid not null,
-  client_id text not null references oauth_clients(id) on delete cascade,
+  client_id text not null references oauth_clients(client_id) on delete cascade,
   family_id uuid not null,
   revoked boolean not null default false,
   expires_at timestamptz not null,

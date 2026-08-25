@@ -233,7 +233,7 @@ function updateJsonMcpConfig(
     }
   }
 
-  const serverBlock: Record<string, any> = { url: serverUrl };
+  const serverBlock: Record<string, any> = agentId === "antigravity" ? { serverUrl } : { url: serverUrl };
   if (keyEnv) {
     if (agentId === "opencode") {
       serverBlock.type = "remote";
@@ -313,7 +313,7 @@ function updateTomlMcpConfig(
 export async function runConnect(options: ConnectOptions): Promise<void> {
   const remoteOrigin = (options.remoteUrl || "https://relay-mcp.com").replace(/\/+$/, "");
   const mcpUrl = `${remoteOrigin}/mcp`;
-  const key = options.key?.trim();
+  const key = options.key?.trim() || process.env.RELAY_API_KEY?.trim() || process.env.RELAY_PAT?.trim();
   const keyEnv = options.keyEnv?.trim();
   const authHeader = key ? (key.startsWith("Bearer ") ? key : `Bearer ${key}`) : undefined;
 
