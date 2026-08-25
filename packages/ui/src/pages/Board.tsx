@@ -9,6 +9,7 @@ import { PlanDialog } from "../components/PlanDialog";
 import { RejectDialog } from "../components/RejectDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DetailModal } from "../components/DetailModal";
+import { FormattedContent } from "../components/FormattedContent";
 import { toast } from "../components/Toast";
 import { useT } from "../i18n";
 import { getCached, setCached } from "../cache";
@@ -45,7 +46,7 @@ function Sections({ plan, open }: { plan: Plan; open?: boolean }) {
       {plan.sections.map((s, i) => (
         <div className="plan-section" key={i}>
           <h5>{s.title}</h5>
-          <p>{s.body}</p>
+          <FormattedContent content={s.body} />
         </div>
       ))}
       {plan.rejectionReason && (
@@ -64,12 +65,14 @@ function ResultDetails({ plan }: { plan: Plan }) {
   return (
     <details className="result">
       <summary>{t("board.result")}</summary>
-      <p style={{ color: "var(--ink-2)", fontSize: 13, margin: "8px 0 4px" }}>{plan.result.summary}</p>
+      <div style={{ margin: "8px 0 4px" }}>
+        <FormattedContent content={plan.result.summary} />
+      </div>
       {plan.result.changedFiles.length > 0 && (
         <>
           <strong style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{t("board.files")}</strong>
           <ul className="result-files">
-            {plan.result.changedFiles.map((f) => <li key={f}>{f}</li>)}
+            {plan.result.changedFiles.map((f) => <li key={f}><code>{f}</code></li>)}
           </ul>
         </>
       )}
@@ -77,7 +80,7 @@ function ResultDetails({ plan }: { plan: Plan }) {
         <>
           <strong style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{t("board.tests")}</strong>
           <ul className="result-files">
-            {plan.result.testsRun.map((x, i) => <li key={i}>{x}</li>)}
+            {plan.result.testsRun.map((x, i) => <li key={i}><FormattedContent content={x} /></li>)}
           </ul>
         </>
       )}
@@ -98,6 +101,7 @@ export function Board({ projectId }: { projectId?: string }) {
   const [tasks, setTasks] = useState<Task[]>(() => getCached("tasks") ?? []);
   const [plans, setPlans] = useState<Plan[]>(() => getCached("plans") ?? []);
   const [loaded, setLoaded] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
   const [taskDialog, setTaskDialog] = useState<TaskDialogState>(null);
   const [planDialog, setPlanDialog] = useState<PlanDialogState>(null);
   const [rejectTarget, setRejectTarget] = useState<Plan | null>(null);
@@ -131,8 +135,23 @@ export function Board({ projectId }: { projectId?: string }) {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 4000);
-    return () => clearInterval(timer);
+    const unsubscribe = api.subscribeEvents((event) => {
+      setLiveConnected(true);
+      if (event.type === "change") {
+        void load();
+        if (event.entity === "plan" && event.action === "create") {
+          toast(`🤖 Ajan yeni plan sundu: ${event.summary ?? ""}`, "info");
+        } else if (event.entity === "plan" && event.action === "report") {
+          toast(`✅ Ajan görevi tamamladı: ${event.summary ?? ""}`, "ok");
+        }
+      }
+    });
+
+    const timer = setInterval(() => void load(), 12000);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [load]);
 
   const act = async (fn: () => Promise<unknown>, okMsg?: string) => {
@@ -180,7 +199,13 @@ export function Board({ projectId }: { projectId?: string }) {
     <div className="page wide">
       <header className="page-head">
         <div>
-          <h1>{t("board.title")}</h1>
+          <div className="row" style={{ gap: 10, alignItems: "center" }}>
+            <h1 style={{ margin: 0 }}>{t("board.title")}</h1>
+            <div className="live-pill" title="Canlı SSE senkronizasyonu aktif">
+              <span className="live-dot" />
+              <span>{liveConnected ? "Canlı" : "Bağlanıyor…"}</span>
+            </div>
+          </div>
           <p className="sub">{t("board.sub")}</p>
         </div>
         <button

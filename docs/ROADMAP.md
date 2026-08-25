@@ -5,6 +5,7 @@
 - ✅ **Kurulum Kapanış Disiplini (D-028)**: Erken token yasak listesi + 2 adımlı katı beyaz liste kapanış yönergesi (test/script/whoami yasak; doğrudan header ekleme + skill indirme).
 - ✅ **Global Skill ve Birleşik Komut Ailesi (D-029)**: Antigravity skill hedefi `~/.gemini/config/skills/relay/SKILL.md` (global scope); `SKILL.md` ve `commands/relay.md` birleşik super-skill olarak `/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model` akışlarını tek dosyada kapsar.
 - ✅ **`relay connect` CLI ve Güvenli Env İndirection (D-030)**: `npx relay connect [agent] [--key-env VAR]` tek satırda otomatik MCP konfig birleştirme (.bak yedekli) ve global skill yazımı; UI tek tık kopyalama butonları.
+- ✅ **Canlı SSE Pano Senkronizasyonu & Diff Görüntüleyici & KB Sağlığı (D-031)**: `GET /api/events` SSE akışı + canlı yeşil rozet; Markdown/Diff satır renklendirmeli (`+`/`-`/`@@`) `FormattedContent` bileşeni; `.relay/kb` doluluk oranları ve eksik belge uyarıları.
 - ✅ `/mcp` doğrulama üçlüsü: PAT ‖ Relay JWT ‖ Supabase session; Ayarlar'da "Bağlı uygulamalar" (iptal dahil).
 - ✅ Smoke'a uçtan uca OAuth E2E'si: DCR→onay→code exchange→JWT'li MCP çağrısı→rotasyon+reuse iptali.
 

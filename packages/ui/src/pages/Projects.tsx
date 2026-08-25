@@ -66,6 +66,7 @@ export function Projects() {
   const [tasks, setTasks] = useState<Task[]>(() => getCached("tasks") ?? []);
   const [plans, setPlans] = useState<Plan[]>(() => getCached("plans") ?? []);
   const [loaded, setLoaded] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Project | null>(null);
@@ -92,6 +93,18 @@ export function Projects() {
 
   useEffect(() => {
     void load();
+    const unsubscribe = api.subscribeEvents((event) => {
+      setLiveConnected(true);
+      if (event.type === "change") {
+        void load();
+      }
+    });
+
+    const timer = setInterval(() => void load(), 12000);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [load]);
 
   const act = async (fn: () => Promise<unknown>, okMsg?: string) => {
@@ -109,7 +122,13 @@ export function Projects() {
     <div className="page wide">
       <header className="page-head">
         <div>
-          <h1>{t("projects.title")}</h1>
+          <div className="row" style={{ gap: 10, alignItems: "center" }}>
+            <h1 style={{ margin: 0 }}>{t("projects.title")}</h1>
+            <div className="live-pill" title="Canlı SSE senkronizasyonu aktif">
+              <span className="live-dot" />
+              <span>{liveConnected ? "Canlı" : "Bağlanıyor…"}</span>
+            </div>
+          </div>
           <p className="sub">{t("projects.sub")}</p>
         </div>
         <button className="btn primary" onClick={() => setCreating(true)}>
@@ -156,8 +175,21 @@ export function Projects() {
                   navigate(`board/${p.id}`);
                 }}
               >
-                <h3>{p.name}</h3>
-                {p.description && <p style={{ color: "var(--ink-2)", fontSize: 13 }}>{p.description}</p>}
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <h3 style={{ margin: 0 }}>{p.name}</h3>
+                  <button
+                    className="chip"
+                    style={{ cursor: "pointer", border: "1px solid var(--border)", background: "var(--bg-card-2)" }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setKbProject(p);
+                    }}
+                    title="Proje hafızasını incele/düzenle"
+                  >
+                    <IconSparkle size={11} /> Hafıza: .relay/kb
+                  </button>
+                </div>
+                {p.description && <p style={{ color: "var(--ink-2)", fontSize: 13, marginTop: 6 }}>{p.description}</p>}
                 {p.repoPath && <p className="repo">{p.repoPath}</p>}
                 <div className="stat-row">
                   <span className="warn"><IconInbox size={12} /> <b>{openTasks}</b> yeni</span>

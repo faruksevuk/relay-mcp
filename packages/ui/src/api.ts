@@ -221,4 +221,45 @@ export const api = {
     post<{ id?: string; key?: string; keyPrefix?: string; label?: string }>("/api/keys", { label }),
   deleteKey: (id: string) => del(`/api/keys/${id}`),
   deleteAccount: () => req<{ deleted: boolean }>("/api/auth/me", { method: "DELETE" }),
+
+  subscribeEvents: (onEvent: (event: RelayEventPayload) => void): (() => void) => {
+    let source: EventSource | null = null;
+    let closed = false;
+
+    const connect = () => {
+      if (closed) return;
+      source = new EventSource("/api/events");
+      source.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          onEvent(data);
+        } catch {}
+      };
+      source.onerror = () => {
+        source?.close();
+        if (!closed) {
+          setTimeout(connect, 3000);
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      source?.close();
+    };
+  },
 };
+
+export interface RelayEventPayload {
+  type: "change" | "ping" | "alert";
+  entity?: "task" | "plan" | "project" | "kb";
+  action?: "create" | "update" | "delete" | "claim" | "report";
+  id?: string;
+  projectId?: string;
+  taskId?: string;
+  planId?: string;
+  summary?: string;
+  ts: string;
+}

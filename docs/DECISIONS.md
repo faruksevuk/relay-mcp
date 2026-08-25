@@ -291,6 +291,19 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 2. `--key-env <VAR>` desteği getirildi: PAT anahtarı düz metin yazılmak yerine `headers: { Authorization: "Bearer ${RELAY_API_KEY}" }` (Codex'te `bearer_token_env_var`, OpenCode'da `${env:VAR}`) olarak endireksiyon ile kaydedilir.
 3. Web arayüzünde (Settings, Guide, Landing) tek-satır CLI kopyalama butonu ve env kılavuzu sunuldu.
 
+---
+
+## D-031 — Canlı SSE Senkronizasyonu, İnteraktif Diff/Kod Görüntüleyici ve KB Sağlık Görünürlüğü (2026-08-25)
+
+**Bağlam:** Panonun 4 saniyede bir polling yapması gecikmeye ve gereksiz HTTP trafiğine yol açıyordu; plan ve sonuçlardaki markdown/kod/diff çıktıları düz metin olarak sunulduğundan insan onayında değişiklikleri okumak zordu; ayrıca projelerin `.relay/kb` hafıza durumunun doluluk ve sağlık oranı panoda görünmüyordu.
+
+**Karar:**
+1. **Server-Sent Events (SSE) Live Sync:** Sunucuya hafif olay dağıtıcısı (`events.ts`) ve `GET /api/events` uç noktası eklendi. REST ve MCP üzerinden gerçekleşen her mutasyonda (yeni plan, claim, görev tamamlama, KB güncelleme) olay fırlatılır; web panosu anında tetiklenir, canlı yeşil rozet ve ajan bildirim toast'ları gösterilir.
+2. **İnteraktif Diff & Kod Görüntüleyici (`FormattedContent.tsx`):** Planlarda ve sonuçlarda yer alan `diff` blokları renkli GitHub tarzı satırlarla (`+` yeşil, `-` kırmızı, `@@` mavi), diğer kod blokları ise dil etiketi ve kopyalama butonuyla formatlanarak sunulur.
+3. **`.relay/kb` Sağlık ve Doluluk Görünürlüğü:** Proje listesinde `.relay/kb` doluluk durumu rozet olarak gösterilir; `KbModal` içinde doluluk yüzdesi (`5/7 hazır`), eksik anahtar uyarıları ve "Düzenle / Önizle" çift modlu görünüm desteği sağlandı; `report_result` adımında ajanın self-healing KB kontratı pekiştirildi.
+
+
+
 
 
 

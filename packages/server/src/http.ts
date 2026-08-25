@@ -31,6 +31,7 @@ import {
   issueAccessToken,
   SCOPE,
 } from "./oauth.js";
+import { broadcastRelayEvent, subscribeRelayEvents } from "./events.js";
 
 export interface ServerInfo {
   dataDir: string;
@@ -208,6 +209,7 @@ export function createApp(
       req.path.startsWith("/portal") ||
       req.path === "/health" ||
       req.path === "/meta" ||
+      req.path === "/events" ||
       req.path.startsWith("/auth") ||
       req.path.startsWith("/hooks") ||
       req.path.startsWith("/oauth");
@@ -247,6 +249,36 @@ export function createApp(
     });
   });
 
+  // ---- Server-Sent Events (SSE) Live Sync ----
+  app.get("/api/events", (req, res) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    res.write(`data: ${JSON.stringify({ type: "ping", summary: "connected", ts: new Date().toISOString() })}\n\n`);
+
+    const unsubscribe = subscribeRelayEvents((event) => {
+      try {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+      } catch {}
+    });
+
+    const pingInterval = setInterval(() => {
+      try {
+        res.write(": ping\n\n");
+      } catch {
+        clearInterval(pingInterval);
+      }
+    }, 15000);
+
+    req.on("close", () => {
+      clearInterval(pingInterval);
+      unsubscribe();
+    });
+  });
+
   // ---- projects ----
   app.get("/api/projects", asyncRoute(async (req, res) =>
     res.json(await store.listProjects({ actorId: actorOf(req) }))
@@ -256,7 +288,9 @@ export function createApp(
     "/api/projects",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateProjectInput.shape), req.body);
-      res.status(201).json(await store.createProject(input, { actorId: actorOf(req) }));
+      const project = await store.createProject(input, { actorId: actorOf(req) });
+      broadcastRelayEvent({ type: "change", entity: "project", action: "create", id: project.id, summary: project.name });
+      res.status(201).json(project);
     })
   );
 
@@ -272,7 +306,9 @@ export function createApp(
         }),
         req.body
       );
-      res.json(await store.updateProject(idOf(req), input));
+      const updated = await store.updateProject(idOf(req), input);
+      broadcastRelayEvent({ type: "change", entity: "project", action: "update", id: idOf(req) });
+      res.json(updated);
     })
   );
 
@@ -280,6 +316,7 @@ export function createApp(
     "/api/projects/:id",
     asyncRoute(async (req, res) => {
       await store.deleteProject(idOf(req));
+      broadcastRelayEvent({ type: "change", entity: "project", action: "delete", id: idOf(req) });
       res.status(204).end();
     })
   );
@@ -299,7 +336,9 @@ export function createApp(
     "/api/tasks",
     asyncRoute(async (req, res) => {
       const input = parseBody(z.object(CreateTaskInput.shape), req.body);
-      res.status(201).json(await store.createTask(input, { actorId: actorOf(req) }));
+      const task = await store.createTask(input, { actorId: actorOf(req) });
+      broadcastRelayEvent({ type: "change", entity: "task", action: "create", id: task.id, projectId: task.projectId, summary: task.title });
+      res.status(201).json(task);
     })
   );
 
@@ -314,7 +353,9 @@ export function createApp(
         }),
         req.body
       );
-      res.json(await store.updateTask(idOf(req), input));
+      const updated = await store.updateTask(idOf(req), input);
+      broadcastRelayEvent({ type: "change", entity: "task", action: "update", id: idOf(req) });
+      res.json(updated);
     })
   );
 
@@ -322,6 +363,7 @@ export function createApp(
     "/api/tasks/:id",
     asyncRoute(async (req, res) => {
       await store.deleteTask(idOf(req));
+      broadcastRelayEvent({ type: "change", entity: "task", action: "delete", id: idOf(req) });
       res.status(204).end();
     })
   );
@@ -334,7 +376,9 @@ export function createApp(
       const name = Array.isArray(req.query.name) ? String(req.query.name[0]) : String(req.query.name ?? "dosya");
       const mime = req.headers["content-type"] ?? "application/octet-stream";
       const dataBase64 = Buffer.isBuffer(req.body) ? req.body.toString("base64") : "";
-      res.status(201).json(await store.addAttachment(idOf(req), { name, mime, dataBase64 }));
+      const att = await store.addAttachment(idOf(req), { name, mime, dataBase64 });
+      broadcastRelayEvent({ type: "change", entity: "task", action: "update", id: idOf(req) });
+      res.status(201).json(att);
     })
   );
 
@@ -352,7 +396,9 @@ export function createApp(
   app.delete(
     "/api/tasks/:id/attachments/:aid",
     asyncRoute(async (req, res) => {
-      res.json(await store.removeAttachment(idOf(req), idOf2(req, "aid")));
+      const result = await store.removeAttachment(idOf(req), idOf2(req, "aid"));
+      broadcastRelayEvent({ type: "change", entity: "task", action: "update", id: idOf(req) });
+      res.json(result);
     })
   );
 
@@ -369,7 +415,9 @@ export function createApp(
     asyncRoute(async (req, res) => {
       const key = idOf2(req, "key");
       const content = typeof req.body?.content === "string" ? req.body.content : "";
-      res.json(await store.kbWrite(idOf(req), key, content));
+      const result = await store.kbWrite(idOf(req), key, content);
+      broadcastRelayEvent({ type: "change", entity: "kb", action: "update", projectId: idOf(req), summary: key });
+      res.json(result);
     })
   );
 
@@ -745,7 +793,17 @@ export function createApp(
     "/api/plans",
     asyncRoute(async (req, res) => {
       const input = parseBody(PlanInputSchema, req.body);
-      res.status(201).json(await store.createPlan(input, { actorId: actorOf(req) }));
+      const plan = await store.createPlan(input, { actorId: actorOf(req) });
+      broadcastRelayEvent({
+        type: "change",
+        entity: "plan",
+        action: "create",
+        id: plan.id,
+        taskId: plan.taskId,
+        projectId: plan.projectId,
+        summary: plan.title,
+      });
+      res.status(201).json(plan);
     })
   );
 
@@ -753,7 +811,9 @@ export function createApp(
     "/api/plans/:id",
     asyncRoute(async (req, res) => {
       const input = parseBody(UpdatePlanInput, req.body);
-      res.json(await store.updatePlan(idOf(req), input));
+      const updated = await store.updatePlan(idOf(req), input);
+      broadcastRelayEvent({ type: "change", entity: "plan", action: "update", id: idOf(req) });
+      res.json(updated);
     })
   );
 
@@ -767,7 +827,17 @@ export function createApp(
           "'in_progress' gecisini yalnizca bagli ajanin claim_task araci yapabilir"
         );
       }
-      res.json(await store.transitionPlan(idOf(req), input.to, input.reason));
+      const updated = await store.transitionPlan(idOf(req), input.to, input.reason);
+      broadcastRelayEvent({
+        type: "change",
+        entity: "plan",
+        action: "update",
+        id: idOf(req),
+        taskId: updated.taskId,
+        projectId: updated.projectId,
+        summary: `Plan ${input.to}: ${updated.title}`,
+      });
+      res.json(updated);
     })
   );
 
@@ -775,6 +845,7 @@ export function createApp(
     "/api/plans/:id",
     asyncRoute(async (req, res) => {
       await store.deletePlan(idOf(req));
+      broadcastRelayEvent({ type: "change", entity: "plan", action: "delete", id: idOf(req) });
       res.status(204).end();
     })
   );

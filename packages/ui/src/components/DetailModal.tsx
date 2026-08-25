@@ -2,6 +2,7 @@ import type { Plan, Task } from "@relay/shared";
 import { PLAN_LABELS } from "@relay/shared";
 import { Modal } from "./Modal";
 import { Badge } from "./Badge";
+import { FormattedContent } from "./FormattedContent";
 import { IconPaperclip, IconSparkle, IconInfo } from "./icons";
 
 export function DetailModal({
@@ -55,7 +56,9 @@ export function DetailModal({
 
       <section>
         <h4 className="section-title" style={{ margin: "0 0 8px" }}>Ham feedback</h4>
-        <p style={{ color: "var(--ink-2)", fontSize: 13.5, whiteSpace: "pre-wrap" }}>{task.body || "—"}</p>
+        <div style={{ color: "var(--ink-2)", fontSize: 13.5 }}>
+          <FormattedContent content={task.body || "—"} />
+        </div>
       </section>
 
       <section>
@@ -88,20 +91,23 @@ export function DetailModal({
             {p.sections.map((s, i) => (
               <div className="plan-section" key={i}>
                 <h5>{s.title}</h5>
-                <p>{s.body}</p>
+                <FormattedContent content={s.body} />
               </div>
             ))}
             {p.rejectionReason && (
               <div className="reject-box"><strong>Red sebebi:</strong> {p.rejectionReason}</div>
             )}
             {p.result && (
-              <div className="reject-box ok-box" style={{ background: "var(--ok-soft)" }}>
-                <strong>Sonuç ({p.result.outcome}):</strong> {p.result.summary}
+              <div className="reject-box ok-box" style={{ background: "var(--ok-soft)", padding: "10px 12px" }}>
+                <strong>Sonuç ({p.result.outcome}):</strong>
+                <div style={{ marginTop: 4 }}>
+                  <FormattedContent content={p.result.summary} />
+                </div>
                 {p.result.changedFiles.length > 0 && (
-                  <>
-                    {" — "}
-                    {p.result.changedFiles.map((f) => <code key={f}>{f} </code>)}
-                  </>
+                  <div style={{ marginTop: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-3)" }}>Değişen Dosyalar: </span>
+                    {p.result.changedFiles.map((f) => <code key={f} style={{ marginRight: 4 }}>{f}</code>)}
+                  </div>
                 )}
               </div>
             )}

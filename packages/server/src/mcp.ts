@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PlanStatus, TaskStatus, AGENT_REGISTRY, type ActorCtx, type IStore } from "@relay/shared";
 import type { ConfigStore } from "./config.js";
 import { StoreError } from "./store.js";
+import { broadcastRelayEvent } from "./events.js";
 
 let configStore: ConfigStore | null = null;
 
@@ -55,7 +56,9 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     },
     async ({ name, description, repoPath }) => {
       try {
-        return json(await store.createProject({ name, description, repoPath }, ctx()));
+        const p = await store.createProject({ name, description, repoPath }, ctx());
+        broadcastRelayEvent({ type: "change", entity: "project", action: "create", id: p.id, summary: p.name });
+        return json(p);
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -108,7 +111,9 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     },
     async ({ projectId, title, body, source }) => {
       try {
-        return json(await store.createTask({ projectId, title, body, source }, ctx()));
+        const task = await store.createTask({ projectId, title, body, source }, ctx());
+        broadcastRelayEvent({ type: "change", entity: "task", action: "create", id: task.id, projectId: task.projectId, summary: task.title });
+        return json(task);
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -163,6 +168,15 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
           },
           ctx()
         );
+        broadcastRelayEvent({
+          type: "change",
+          entity: "plan",
+          action: "create",
+          id: plan.id,
+          taskId: plan.taskId,
+          projectId: plan.projectId,
+          summary: plan.title,
+        });
         return json({
           plan,
           message:
@@ -191,8 +205,14 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     },
     async ({ taskId, title, body, status, removeAttachmentId }) => {
       try {
-        if (removeAttachmentId) return json(await store.removeAttachment(taskId, removeAttachmentId));
-        return json(await store.updateTask(taskId, { title, body, status }));
+        if (removeAttachmentId) {
+          const res = await store.removeAttachment(taskId, removeAttachmentId);
+          broadcastRelayEvent({ type: "change", entity: "task", action: "update", id: taskId });
+          return json(res);
+        }
+        const res = await store.updateTask(taskId, { title, body, status });
+        broadcastRelayEvent({ type: "change", entity: "task", action: "update", id: taskId });
+        return json(res);
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -237,6 +257,15 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     async ({ planId }) => {
       try {
         const result = await store.claimTask(planId);
+        broadcastRelayEvent({
+          type: "change",
+          entity: "plan",
+          action: "claim",
+          id: planId,
+          taskId: result.task?.id,
+          projectId: result.project?.id,
+          summary: `Plan claimed: ${result.plan.title}`,
+        });
         return json({
           ...result,
           guidance: `Implement the plan inside the repository at: ${result.project.repoPath || "(repo yolu tanimli degil - kullaniciya sor)"}. When finished call report_result.`,
@@ -253,7 +282,8 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     {
       title: "Report task outcome",
       description:
-        "Report the outcome of a claimed task. Transitions in_progress->done|failed, stores summary/changed files/test results, and marks the task done when outcome=done.",
+        "Report the outcome of a claimed task. Transitions in_progress->done|failed, stores summary/changed files/test results, and marks the task done when outcome=done. " +
+        "SELF-HEALING KB: if your changes added new modules, routes, or architecture patterns, remember to update the corresponding .relay/kb docs via kb_put so project memory stays fresh.",
       inputSchema: {
         planId: z.string().min(1),
         outcome: z.enum(["done", "failed"]),
@@ -264,7 +294,17 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     },
     async ({ planId, outcome, summary, changedFiles, testsRun }) => {
       try {
-        return json(await store.reportResult(planId, { outcome, summary, changedFiles, testsRun }));
+        const updated = await store.reportResult(planId, { outcome, summary, changedFiles, testsRun });
+        broadcastRelayEvent({
+          type: "change",
+          entity: "plan",
+          action: "report",
+          id: planId,
+          taskId: updated.taskId,
+          projectId: updated.projectId,
+          summary: `${outcome === "done" ? "✅" : "❌"} ${summary}`,
+        });
+        return json(updated);
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
@@ -451,7 +491,15 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     },
     async ({ projectId, key, content }) => {
       try {
-        return json(await store.kbWrite(projectId, key, content));
+        const res = await store.kbWrite(projectId, key, content);
+        broadcastRelayEvent({
+          type: "change",
+          entity: "kb",
+          action: "update",
+          projectId,
+          summary: `KB updated: ${key}`,
+        });
+        return json(res);
       } catch (e) {
         if (e instanceof StoreError) return errText(e.message);
         return errText(String(e));
