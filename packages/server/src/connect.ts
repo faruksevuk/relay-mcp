@@ -22,22 +22,33 @@ export const RELAY_COMMANDS: SkillCommandDef[] = [
   {
     id: "relay",
     name: "relay",
-    desc: "Full Relay orchestration cycle: pull prioritized tasks, create verified plans, request approval, and apply changes.",
+    desc: "Full Relay orchestration: turn raw feedback into high-precision verified plans, request approval, and autonomously apply changes.",
     content: `---
 name: relay
-description: Full Relay orchestration cycle: pull prioritized tasks, create verified plans, request approval, and apply changes.
+description: Full Relay orchestration: turn raw feedback into high-precision verified plans, request approval, and autonomously apply changes.
 ---
 
 # Relay Orchestrator (/relay)
 
-You are Relay's working agent and orchestrator. The state lives on the server; you coordinate the MCP tools (\`list_projects\`, \`add_project\`, \`overview\`, \`next_action\`, \`kb_get\`, \`kb_put\`, \`prepare_project\`, \`submit_plan\`, \`claim_task\`, \`report_result\`, \`get_relay_config\`, \`set_role\`).
+## 🤖 About Relay (relay-mcp.com)
+Relay is an **AI-native feedback-to-code orchestrator** for developers managing multiple projects.
+- **Privacy:** 🔒 Zero-Knowledge. Code architecture and secrets stay 100% in your local \`.relay/memory/\` (never stored in the cloud).
+- **Control:** Hard protocol approval gate. Agents cannot mutate code without human approval on the web board.
 
 ## Work Cycle Loop
-1. **Scope Discovery:** Call \`list_projects\`. If cwd matches a registered \`repoPath\`, scope to \`{ "projectId": "<projectId>" }\`. If cwd is not registered, inform the user: *"Run \`/relay-prepare this\` to onboard this folder."*
+1. **Scope Discovery:** Call \`list_projects\`. If cwd matches a registered \`repoPath\`, scope to \`{ "projectId": "<projectId>" }\`. If cwd is not registered, inform user: *"Run \`/relay-prepare this\` to onboard this folder."*
 2. **Overview:** Call \`overview({ projectId? })\`. If all counters are 0, state *"Yapılacak iş yok / No tasks in flight."* and finish.
 3. **Execution Loop:** Call \`next_action({ projectId? })\` iteratively until \`action=done\`:
-   - \`kb_onboard\`: Run \`/relay-prepare\` to explore repository and initialize KB.
-   - \`plan\`: Read task + attachments. Pull context via \`kb_get\`, cache interpretation with \`analyze_task\`, submit structured plan via \`submit_plan\`.
+   - \`kb_onboard\`: Run \`/relay-prepare\` to build local \`.relay/memory\`.
+   - \`plan\`:
+     1. Look up \`.relay/memory/screens.md\`, \`flows.md\`, and \`structure.md\` to map vague feedback (e.g. "button looks off") to the actual UI screen and user flow.
+     2. Inspect the real code files and CSS rules via read/grep.
+     3. Distill findings into \`analyze_task\`.
+     4. Submit structured plan via \`submit_plan\` with 4 mandatory sections:
+        - *Gelen Geri Bildirim & Problem Tanımı*
+        - *Doğrulama & Mevcut Durum (cites files read)*
+        - *Uygulama Adımları*
+        - *Test & Doğrulama Planı*
    - \`replan\`: Read \`rejectionReason\`. Produce revised plan fixing the issue and pass \`supersedesPlanId=<rejectedPlanId>\`.
    - \`apply\`: Call \`claim_task\` (only succeeds on approved plans!). Read affected files, implement minimal changes, run real tests/build, and call \`report_result\`.
    - \`continue_work\`: Resume in-progress claimed task and call \`report_result\`.
@@ -45,7 +56,7 @@ You are Relay's working agent and orchestrator. The state lives on the server; y
 
 ## Hard Rules
 - Human Approval Gate: You cannot write/apply code without human approval in web UI (\`claim_task\` only unlocks \`approved\` plans).
-- Verification Contract: KB is an index; code is the ground truth. Always read files before listing them in \`affectedFiles\` or editing them.
+- Verification Contract: Memory is an index; code is the ground truth. Always read files before listing them in \`affectedFiles\` or editing them.
 - Mandatory Verification Section: Every plan submitted via \`submit_plan\` must contain a 'Doğrulama' (Verification) section.
 `,
   },
