@@ -1,90 +1,17 @@
 import type { AgentDef } from "@relay/shared";
 
-/** JSON/TOML config bloğu — anahtar varsa Bearer başlığıyla, yoksa headersız (ajan auth_login ile bağlanır). */
-function mcpConfigBlock(agent: AgentDef, apiKey: string): string {
-  const hasKey = !!apiKey && apiKey.startsWith("rk_");
-  const headersJson = hasKey ? `\n              "Authorization": "Bearer ${apiKey}"` : "";
-  const headersToml = hasKey
-    ? `headers = { Authorization = "Bearer ${apiKey}" }\n`
-    : "";
+/**
+ * Kurulum stratejisi (D-028):
+ * - MCP kaydı HER ZAMAN kullanıcı-global yapılır (tüm projelerde /relay çalışır).
+ * - Native OAuth destekleyen istemcilerde (Claude Code, Cursor) headersız eklenir ve
+ *   istemcinin "Authenticate" akışına bırakılır — en hızlı yol, token'a dokunulmaz.
+ * - Desteklemeyenlerde cihaz-akışı (auth_login/auth_poll) ile ajan kendi anahtarını alır.
+ */
 
-  switch (agent.id) {
-    case "opencode":
-      return JSON.stringify(
-        {
-          $schema: "https://opencode.ai/config.json",
-          mcp: {
-            relay: {
-              type: "remote",
-              url: "https://relay-mcp.com/mcp",
-              ...(hasKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {}),
-            },
-          },
-        },
-        null,
-        2
-      );
-    case "codex":
-      return `[mcp_servers.relay]\nurl = "https://relay-mcp.com/mcp"\n${headersToml}`;
-    default:
-      return JSON.stringify(
-        {
-          mcpServers: {
-            relay: {
-              url: "https://relay-mcp.com/mcp",
-              ...(hasKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {}),
-            },
-          },
-        },
-        null,
-        2
-      );
-  }
-}
+const GLOBAL_NOTE =
+  "ÖNEMLİ: Kaydı KULLANICI (global) kapsamında yap — proje-local (.mcp.json vb.) kurma; böylece her projede /relay çalışır.";
 
-export function generateAllInOnePrompt(agent: AgentDef, apiKey: string): string {
-  const hasKey = !!apiKey && apiKey.startsWith("rk_");
-  const config = mcpConfigBlock(agent, apiKey);
-
-  let connectStep: string;
-  if (hasKey) {
-    connectStep =
-      "3. Doğrulama: overview aracını çağır. Bağlantı kurulduysa kurulum tamam.\n";
-  } else {
-    connectStep = [
-      "3. Hesap bağlama (anahtar yok):",
-      '   - auth_login aracını çağır; sana bir onay URL\'i verecek.',
-      "   - Bu URL'yi kullanıcıya AÇIKÇA göster ve tarayıcıda açıp onaylamasını iste.",
-      "   - auth_poll({code}) aracını ~5 sn arayla çağır; status=ok olana dek bekle.",
-      "   - Dönen apiKey'i yukarıdaki config'e \"Authorization\": \"Bearer <apiKey>\" olarak ekle.",
-      "   - whoami ile bağlantıyı doğrula.",
-      "",
-    ].join("\n");
-  }
-
-  const relayNote = agent.id === "antigravity"
-    ? `2. /relay Komutunu (Skill) Oluştur:
-Projenin \`.agents/skills/relay/SKILL.md\` dosyasına aşağıdaki içeriği kaydet:
-
-\`\`\`markdown
----
-name: relay
-description: Orchestrates Relay MCP feedback-to-code cycle (/relay)
----
-
-# /relay — Orkestrasyon Turu
-
-1. \`overview\` aracını çağır. Yapılacak iş yoksa özetle ve dur.
-2. Açık görevler olan projeler için \`next_action\` döngüsünü koştur:
-   - \`plan\`: Görevi ve ekleri analiz et, \`submit_plan\` ile taslak plan sun.
-   - \`replan\`: Reddedilen planın gerekçesini oku, \`supersedesPlanId\` ile revize plan sun.
-   - \`apply\`: İnsan onaylı planı \`claim_task\` ile üstlen, repoda kodu uygula ve \`report_result\` ile sonucu bildir.
-3. Sonuç tablosunu özetle.
-\`\`\``
-    : `2. /relay Komutunu Ekle:
-Ajan kural dosyana (\`${agent.commandPath ?? "~/.config/ajan/komutlari"}\`) şu kuralı kaydet:
-
-\`\`\`markdown
+const RELAY_RULE_MD = `\`\`\`markdown
 # /relay
 1. \`overview\` çağır.
 2. \`next_action\` döngüsüyle işleri tüket: plan bekleyenleri planla (\`submit_plan\`),
@@ -92,15 +19,111 @@ Ajan kural dosyana (\`${agent.commandPath ?? "~/.config/ajan/komutlari"}\`) şu 
 3. Bitince kısa tablo raporu ver.
 \`\`\``;
 
-  return `Aşağıdaki adımları sırayla tamamla:
+function jsonBlock(agent: AgentDef, apiKey: string): string {
+  const hasKey = !!apiKey && apiKey.startsWith("rk_");
+  const server: Record<string, unknown> = { url: "https://relay-mcp.com/mcp" };
+  if (hasKey) server.headers = { Authorization: `Bearer ${apiKey}` };
+  const wrap = { mcpServers: { relay: server } };
+  return JSON.stringify(agent.id === "opencode" ? { $schema: "https://opencode.ai/config.json", mcp: { relay: { type: "remote", ...server } } } : wrap, null, 2);
+}
 
-1. MCP Sunucu Yapılandırması:
-${agent.name} ayar dosyana (${agent.mcpConfigPath}) aşağıdaki sunucuyu ekle:
-\`\`\`${agent.mcpFormat === "toml" ? "toml" : "json"}
-${config}
-\`\`\`
+function tomlBlock(apiKey: string): string {
+  const hasKey = !!apiKey && apiKey.startsWith("rk_");
+  return `[mcp_servers.relay]\nurl = "https://relay-mcp.com/mcp"\n${hasKey ? `headers = { Authorization = "Bearer ${apiKey}" }\n` : ""}`;
+}
 
-${relayNote}
+const DEVICE_FLOW = [
+  "**Yedek/alternatif bağlantı (istemcin OAuth'u yoksa veya Authenticate çıkmadıysa):**",
+  "- `auth_login` aracını çağır; sana tek kullanımlık bir onay URL'i verecek.",
+  "- URL'yi kullanıcıya göster ve tarayıcıda açıp onaylamasını iste.",
+  "- `auth_poll({code})` aracını **2-3 saniyede bir** çağır; `status=ok` gelince bekleme.",
+  "- Dönen `apiKey`'i yukarıdaki config'e `\"Authorization\": \"Bearer <apiKey>\"` satırı olarak ekle.",
+].join("\n");
 
-${connectStep}${hasKey ? "" : "Not: Henüz API anahtarımız yok — hesap bağlama adımı (3) bunu çözecek.\n"}`;
+export function generateAllInOnePrompt(agent: AgentDef, apiKey: string): string {
+  const hasKey = !!apiKey && apiKey.startsWith("rk_");
+  const nativeOauth = agent.id === "claude-code" || agent.id === "cursor";
+
+  // --- adım 1: MCP kaydı (global) ---
+  let step1: string;
+  if (agent.id === "claude-code") {
+    step1 = [
+      "1. MCP kaydı (GLOBAL):",
+      "   Terminalde şunu çalıştır (user scope = tüm projeler):",
+      "   ```bash",
+      "   claude mcp add --scope user --transport http relay https://relay-mcp.com/mcp",
+      "   ```",
+      hasKey
+        ? `   Ardından \`.claude.json\` içindeki relay girdisine header ekle:\n   \`\`\`json\n   ${jsonBlock(agent, apiKey)}\n   \`\`\``
+        : "   Anahtar YOK — doğru hali bu; kimliği adım 3'teki OAuth akışı çözecek.",
+    ].join("\n");
+  } else if (agent.id === "cursor") {
+    step1 = [
+      "1. MCP kaydı (GLOBAL):",
+      `   ~/.cursor/mcp.json dosyasına ekle:`,
+      "   ```json",
+      jsonBlock(agent, apiKey),
+      "   ```",
+      hasKey ? "" : "   Anahtar YOK — doğru hali bu; kimliği adım 3'teki OAuth akışı çözecek.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } else if (agent.id === "codex") {
+    step1 = [
+      "1. MCP kaydı (GLOBAL):",
+      "   ~/.codex/config.toml dosyasına ekle:",
+      "   ```toml",
+      tomlBlock(apiKey),
+      "   ```",
+    ].join("\n");
+  } else {
+    step1 = [
+      "1. MCP kaydı (GLOBAL):",
+      `   ${agent.mcpConfigPath} dosyasına ekle:`,
+      "   ```json",
+      jsonBlock(agent, apiKey),
+      "   ```",
+    ].join("\n");
+  }
+
+  // --- adım 2: /relay komutu ---
+  const step2 = `2. /relay komutunu GLOBAL komut dizinine kaydet (${agent.commandPath ?? "~/.config/ajan/komutlari"}):\n\n${RELAY_RULE_MD}`;
+
+  // --- adım 3: bağlantı/kimlik ---
+  let step3: string;
+  if (hasKey) {
+    step3 = [
+      "3. Doğrulama:",
+      "   - whoami aracını çağır; account-scoped dönene dek config'i düzelt.",
+      "   - Sorun çıkarsa 401 mesajındaki rehbere uygula.",
+    ].join("\n");
+  } else if (nativeOauth) {
+    step3 = [
+      "3. Hesap bağlama (OAuth — en hızlı yol):",
+      `   - Kullanıcıya söyle: istemcisinde "/mcp" menüsünü açıp Relay için "Authenticate"e basın.`,
+      "   - Tarayıcıda Relay hesabıyla giriş yapıldığında bağlantı otomatik tamamlanır;",
+      "     token istemci tarafından saklanır, config'e elle bir şey yazılmaz.",
+      "   - Onay bitince whoami ile teyit et.",
+      "",
+      DEVICE_FLOW,
+    ].join("\n");
+  } else {
+    step3 = ["3. Hesap bağlama (cihaz-akışı):", DEVICE_FLOW.replace("**Yedek/alternatif bağlantı (istemcin OAuth'u yoksa veya Authenticate çıkmadıysa):**\n", ""), "   - Bağlantı kurulunca whoami ile teyit et."].join("\n");
+  }
+
+  return [
+    "Aşağıdaki adımları sırayla, hızlıca tamamla. Amaç: kullanıcının TÜM projelerinde çalışan global bir Relay MCP bağlantısı.",
+    "",
+    step1,
+    "",
+    step2,
+    "",
+    step3,
+    "",
+    GLOBAL_NOTE,
+    "Not: Onay sonrası uzun bekleme normal değildir — auth_poll 2-3 sn aralıkla döner; kurulum 30 saniyeyi geçmemeli.",
+    "",
+    "---",
+    "Bu kurulumun ardından kullanıcı herhangi bir proje klasöründe /relay yazabilir.",
+  ].join("\n");
 }

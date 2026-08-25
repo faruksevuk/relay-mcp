@@ -69,13 +69,13 @@ Ayarlar sayfasında kopyala-butonlu tam halleri var. Özet tablo:
 
 | Ajan | Dosya / komut |
 |---|---|
-| Claude Code | proje kökü `.mcp.json` veya `claude mcp add ai-update-mcp -- node <entry> mcp --data <dir>` |
-| Cursor | `~/.cursor/mcp.json` (mcpServers bloğu) |
-| Codex CLI | `~/.codex/config.toml` → `[mcp_servers.ai-update-mcp]` |
-| OpenCode | `opencode.json` → `"mcp": { "ai-update-mcp": { "type": "local", ... } }` |
+| Claude Code | `claude mcp add --scope user --transport http relay https://relay-mcp.com/mcp` (user scope — tüm projeler) |
+| Cursor | `~/.cursor/mcp.json` (global) |
+| Codex CLI | `~/.codex/config.toml` → `[mcp_servers.relay]` |
+| OpenCode | `~/.config/opencode/opencode.json` (global) → `"mcp".relay` |
 | Antigravity | `~/.gemini/config/mcp_config.json` (veya `.agents/mcp_config.json`) |
 
-Hepsi stdio (`... index.js mcp --data <dizin>`). URL destekleyen araçlar için stateless HTTP de var: `POST http://localhost:3777/mcp`.
+Hepsi uzak HTTP (`https://relay-mcp.com/mcp`); OAuth destekleyen istemcilerde anahtar gerekmez (Authenticate akışı), diğerlerinde Ayarlar'dan ürettiğin PAT header olarak girilir. Kurulum promptları kullanıcı-global kurar — her projede `/relay` çalışır.
 
 ## Tipik Kullanım
 
