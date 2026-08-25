@@ -197,24 +197,19 @@ export function Settings() {
               </div>
             </div>
 
-            {/* Method 2: Manual Config / In-Chat Prompt */}
-            <details className="card" style={{ padding: "10px 14px" }}>
-              <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
-                {lang === "en" ? "Alternative: Manual JSON / Chat setup prompt" : "Alternatif: Manuel JSON veya Sohbet Kurulum Promptu"}
-              </summary>
-              <div className="term" style={{ marginTop: 12 }}>
-                <div className="term-bar">
-                  <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
-                  <span className="t mono">
-                    {lang === "en"
-                      ? `Chat setup prompt (${agent.name})`
-                      : `Sohbet kurulum promptu (${agent.name})`}
-                  </span>
-                  <CopyButton text={prompt} />
-                </div>
-                <pre>{prompt}</pre>
+            {/* Method 2: In-Chat Prompt */}
+            <div className="term">
+              <div className="term-bar">
+                <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
+                <span className="t mono">
+                  {lang === "en"
+                    ? `Option 2: Chat setup prompt (${agent.name})`
+                    : `2. Seçenek: Sohbet kurulum promptu (${agent.name})`}
+                </span>
+                <CopyButton text={prompt} />
               </div>
-            </details>
+              <pre>{prompt}</pre>
+            </div>
           </div>
         )}
       </section>
