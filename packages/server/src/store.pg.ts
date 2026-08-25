@@ -485,9 +485,15 @@ export class PgStore implements IStore {
 
   private kbIsEmpty(repoPath: string): boolean {
     try {
-      return !fs
-        .readdirSync(path.join(repoPath, ".relay", "kb"))
-        .some((x) => x.endsWith(".md"));
+      const dir1 = path.join(repoPath, ".relay", "memory");
+      if (fs.existsSync(dir1) && fs.readdirSync(dir1).some((x) => x.endsWith(".md"))) {
+        return false;
+      }
+      const dir2 = path.join(repoPath, ".relay", "kb");
+      if (fs.existsSync(dir2) && fs.readdirSync(dir2).some((x) => x.endsWith(".md"))) {
+        return false;
+      }
+      return true;
     } catch {
       return true;
     }
@@ -818,10 +824,19 @@ export class PgStore implements IStore {
   async kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>> {
     const project = await this.requireProject(projectId);
     const keys = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
+    let memoryDir: string | null = null;
+    if (project.repoPath) {
+      const dir1 = path.join(project.repoPath, ".relay", "memory");
+      const dir2 = path.join(project.repoPath, ".relay", "kb");
+      if (fs.existsSync(dir1)) memoryDir = dir1;
+      else if (fs.existsSync(dir2)) memoryDir = dir2;
+      else memoryDir = dir1;
+    }
+
     return keys.map((key) => {
-      if (project.repoPath) {
+      if (memoryDir) {
         try {
-          const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+          const file = path.join(memoryDir, `${key}.md`);
           if (fs.existsSync(file)) {
             return {
               key,
@@ -832,49 +847,37 @@ export class PgStore implements IStore {
           }
         } catch {}
       }
-      if (project.kb?.[key]) {
-        return {
-          key,
-          exists: true,
-          updatedAt: project.kb[key].updatedAt,
-          content: project.kb[key].content,
-        };
-      }
       return { key, exists: false };
     });
   }
 
   async kbRead(projectId: string, key: string): Promise<string | null> {
     const project = await this.getProject(projectId);
-    if (project?.repoPath) {
-      try {
-        const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
-        if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
-      } catch {}
-    }
-    return project?.kb?.[key]?.content ?? null;
+    if (!project?.repoPath) return null;
+    try {
+      const f1 = path.join(project.repoPath, ".relay", "memory", `${key}.md`);
+      if (fs.existsSync(f1)) return fs.readFileSync(f1, "utf8");
+      const f2 = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+      if (fs.existsSync(f2)) return fs.readFileSync(f2, "utf8");
+    } catch {}
+    return null;
   }
 
   async kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }> {
     const project = await this.requireProject(projectId);
+    if (!project.repoPath) throw new StoreError("repoPath tanimsiz; hafiza dosyasi yazilamaz");
     const allowed = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
-    if (!allowed.includes(key)) throw new StoreError(`Gecersiz KB anahtari: ${key}`);
+    if (!allowed.includes(key)) throw new StoreError(`Gecersiz hafiza anahtari: ${key}`);
 
     const now = nowIso();
     const stamped = `<!-- updatedAt: ${now} -->\n${content}`;
-    let writtenPath = `kb/${key}.md`;
 
-    if (project.repoPath) {
-      try {
-        const dir = path.join(project.repoPath, ".relay", "kb");
-        fs.mkdirSync(dir, { recursive: true });
-        const file = path.join(dir, `${key}.md`);
-        fs.writeFileSync(file, stamped, "utf8");
-        writtenPath = file;
-      } catch {}
-    }
+    const dir = path.join(project.repoPath, ".relay", "memory");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${key}.md`);
+    fs.writeFileSync(file, stamped, "utf8");
 
-    return { key, path: writtenPath, bytes: Buffer.byteLength(stamped, "utf8") };
+    return { key, path: file, bytes: Buffer.byteLength(stamped, "utf8") };
   }
 
   // ==== Cihaz-akisi login handshake ====

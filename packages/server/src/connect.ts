@@ -52,10 +52,10 @@ You are Relay's working agent and orchestrator. The state lives on the server; y
   {
     id: "relay-prepare",
     name: "relay-prepare",
-    desc: "Register a repository into Relay and build its complete 7-document knowledge base (.relay/kb) in 1 atomic step.",
+    desc: "Register a repository into Relay and build its complete 7-document project memory (.relay/memory) in 1 atomic step.",
     content: `---
 name: relay-prepare
-description: Register a repository into Relay and build its complete 7-document knowledge base (.relay/kb) in 1 atomic step.
+description: Register a repository into Relay and build its complete 7-document project memory (.relay/memory) in 1 atomic step.
 ---
 
 # Relay Onboarding & Memory Generation (/relay-prepare)

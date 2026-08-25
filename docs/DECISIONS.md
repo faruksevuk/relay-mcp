@@ -329,6 +329,21 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 3. **Portal Yükleme Durumu İyileştirmesi:** `PortalPage.tsx` bileşenine `loading` durumu eklendi; meta verisi yüklenirken şık bir yükleniyor durumu gösterilir, yalnızca kesin 404 durumunda hata mesajı verilir.
 4. **Çoklu Global Skill/Komut Kaydı (`installAgentCommands`):** `relay connect` komutu tüm 5 ana komutu (`/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model`) ilgili IDE'lerin global skill/command dizinlerine ayrı ayrı kaydeder; IDE'lerde `/` yazıldığında tüm komutlar otomatik tamamlamada listelenir.
 
+---
+
+## D-034 — Sıfır-Bilgi Gizliliği (Zero-Knowledge) Yerel Proje Hafızası (`.relay/memory/`) ve IDE Entegrasyonu (2026-08-25)
+
+**Bağlam:** Projenin iş mantığı, mimarisi, akışları ve özel domain kuralları fikri mülkiyet (IP) açısından en hassas verilerdir. Bu verilerin merkezi SaaS veritabanında depolanması güvenlik ve gizlilik endişesi yaratır. Ayrıca hafızanın doğrudan projenin kendi Git reposunda bulunması, ekiple versiyonlanması ve diskten okunması en doğal geliştirici deneyimidir.
+
+**Karar:**
+1. **Local-First & Zero-Knowledge Mimarisi:** Proje hafızası (`overview`, `stack`, `structure`, `screens`, `flows`, `conventions`, `glossary`) merkezi DB'de tutulmaz; doğrudan ilgili projenin yerel Git reposundaki `<repoPath>/.relay/memory/*.md` dosyalarında barınır.
+2. **`kb` → `relay-project-memory` İsimlendirme Evrimi:** "KB" kısaltması yerine modern ve anlaşılır **"🧠 Proje Hafızası (Project Memory)"** terimine geçildi; `.relay/kb` geriye dönük uyumlu olarak desteklenmeye devam eder.
+3. **Web Panosu IDE Entegrasyonu (`KbModal` / `MemoryModal`):** Proje hafızası modalı güncellendi:
+   - 🔒 Sıfır-bilgi gizlilik garantisi ve açıklaması sunuldu.
+   - Yerel dosya yoluna tek tıkla kopyalama ve **"🚀 Cursor'da Aç"** (`cursor://file/.../.relay/memory`) / **"VS Code'da Aç"** derin bağlantıları eklendi.
+   - Ajanın hafızayı sıfırdan oluşturması için tek satırlık `/relay-prepare this` komut kopyalayıcısı sağlandı.
+
+
 
 
 

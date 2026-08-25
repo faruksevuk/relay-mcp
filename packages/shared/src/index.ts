@@ -8,11 +8,27 @@ export const LockSchema = z.object({
 });
 export type Lock = z.infer<typeof LockSchema>;
 
-export const KbDocSchema = z.object({
-  content: z.string(),
-  updatedAt: z.string(),
-});
-export type KbDoc = z.infer<typeof KbDocSchema>;
+export const MEMORY_DOC_KEYS = [
+  "overview",
+  "stack",
+  "structure",
+  "screens",
+  "flows",
+  "conventions",
+  "glossary",
+] as const;
+
+export type MemoryDocKey = (typeof MEMORY_DOC_KEYS)[number];
+
+export const MEMORY_DOC_LABELS: Record<MemoryDocKey, { title: string; desc: string }> = {
+  overview: { title: "Genel Bakış", desc: "Projenin vizyonu, temel amacı ve mimari özeti" },
+  stack: { title: "Teknoloji Yığını", desc: "Kullanılan diller, framework'ler, DB ve test komutları" },
+  structure: { title: "Klasör & Modül Haritası", desc: "Dizin hiyerarşisi, giriş noktaları ve kritik dosyalar" },
+  screens: { title: "Ekranlar & Rotalar", desc: "Kullanıcı arayüzü sayfaları, rotalar ve bileşenler" },
+  flows: { title: "Ana Akışlar", desc: "Kritik kullanıcı ve veri akışları (auth, CRUD, sync)" },
+  conventions: { title: "Mimari Kurallar", desc: "Kodlama standartları, durum makineleri, değişmez kurallar" },
+  glossary: { title: "Domain Sözlüğü", desc: "Projeye ve sektöre özel terimler, kavramlar" },
+};
 
 export const ProjectSchema = z.object({
   id: z.string().min(1),
@@ -24,7 +40,6 @@ export const ProjectSchema = z.object({
   portalWelcome: z.string().optional(),
   ownerId: z.string().optional(),
   lock: LockSchema.optional(),
-  kb: z.record(KbDocSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

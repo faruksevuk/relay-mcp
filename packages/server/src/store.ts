@@ -752,7 +752,7 @@ export class Store implements IStore {
     return !!lock && lock.expiresAt > Date.now();
   }
 
-  // ================= Proje Bilgi Tabani (.relay/kb) =================
+  // ================= Proje Hafızası (Project Memory: .relay/memory) =================
 
   async kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>> {
     this.ensureFresh();
@@ -760,33 +760,32 @@ export class Store implements IStore {
     const keys = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     const out: { key: string; exists: boolean; updatedAt?: string; content?: string }[] = [];
 
-    for (const key of keys) {
-      let content: string | undefined;
-      let updatedAt: string | undefined;
+    let memoryDir: string | null = null;
+    if (project.repoPath) {
+      const dir1 = path.join(project.repoPath, ".relay", "memory");
+      const dir2 = path.join(project.repoPath, ".relay", "kb");
+      if (fs.existsSync(dir1)) memoryDir = dir1;
+      else if (fs.existsSync(dir2)) memoryDir = dir2;
+      else memoryDir = dir1;
+    }
 
-      // 1. Dosya sistemi kontrolu (eger repoPath varsa ve yerelde dosya mevcutsa)
-      if (project.repoPath) {
+    for (const key of keys) {
+      if (memoryDir) {
         try {
-          const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+          const file = path.join(memoryDir, `${key}.md`);
           if (fs.existsSync(file)) {
             const st = fs.statSync(file);
-            content = fs.readFileSync(file, "utf8").slice(0, 50000);
-            updatedAt = st.mtime.toISOString();
+            out.push({
+              key,
+              exists: true,
+              updatedAt: st.mtime.toISOString(),
+              content: fs.readFileSync(file, "utf8").slice(0, 50000),
+            });
+            continue;
           }
         } catch {}
       }
-
-      // 2. DB / bellek kontrolu (dosyada yoksa veya sunucu baska ortamdaysa)
-      if (!content && project.kb?.[key]) {
-        content = project.kb[key].content;
-        updatedAt = project.kb[key].updatedAt;
-      }
-
-      if (content) {
-        out.push({ key, exists: true, updatedAt, content });
-      } else {
-        out.push({ key, exists: false });
-      }
+      out.push({ key, exists: false });
     }
     return out;
   }
@@ -794,45 +793,33 @@ export class Store implements IStore {
   async kbRead(projectId: string, key: string): Promise<string | null> {
     this.ensureFresh();
     const project = this.requireProject(projectId);
-    // 1. Dosya sistemi
-    if (project.repoPath) {
-      try {
-        const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
-        if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
-      } catch {}
-    }
-    // 2. DB
-    return project.kb?.[key]?.content ?? null;
+    if (!project.repoPath) return null;
+    try {
+      const f1 = path.join(project.repoPath, ".relay", "memory", `${key}.md`);
+      if (fs.existsSync(f1)) return fs.readFileSync(f1, "utf8");
+      const f2 = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+      if (fs.existsSync(f2)) return fs.readFileSync(f2, "utf8");
+    } catch {}
+    return null;
   }
 
   async kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }> {
     this.ensureFresh();
     const project = this.requireProject(projectId);
+    if (!project.repoPath) throw new StoreError("repoPath tanimsiz; hafiza dosyasi yazilamaz");
     const allowed = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
-    if (!allowed.includes(key)) throw new StoreError(`Gecersiz KB anahtari: ${key}`);
+    if (!allowed.includes(key)) throw new StoreError(`Gecersiz hafiza anahtari: ${key}`);
 
     const now = nowIso();
     const stamped = `<!-- updatedAt: ${now} -->\n${content}`;
-    let writtenPath = `kb/${key}.md`;
 
-    // 1. DB'ye kaydet (hybrid ayna)
-    project.kb = project.kb || {};
-    project.kb[key] = { content: stamped, updatedAt: now };
-    project.updatedAt = now;
-    this.save();
+    // Yalnizca yerel repoda .relay/memory/*.md altina yaz
+    const dir = path.join(project.repoPath, ".relay", "memory");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${key}.md`);
+    fs.writeFileSync(file, stamped, "utf8");
 
-    // 2. Diske yaz (yerel dosya sistemi mevcutsa)
-    if (project.repoPath) {
-      try {
-        const dir = path.join(project.repoPath, ".relay", "kb");
-        fs.mkdirSync(dir, { recursive: true });
-        const file = path.join(dir, `${key}.md`);
-        fs.writeFileSync(file, stamped, "utf8");
-        writtenPath = file;
-      } catch {}
-    }
-
-    return { key, path: writtenPath, bytes: Buffer.byteLength(stamped, "utf8") };
+    return { key, path: file, bytes: Buffer.byteLength(stamped, "utf8") };
   }
 
   // ================= Orkestrasyon =================
@@ -949,15 +936,18 @@ export class Store implements IStore {
       if (this.isLocked(pid)) continue;
       const project = this.requireProject(pid);
       if (project.repoPath) {
+        const memDir = path.join(project.repoPath, ".relay", "memory");
         const kbDir = path.join(project.repoPath, ".relay", "kb");
-        const hasKb = fs.existsSync(kbDir) && fs.readdirSync(kbDir).some((f) => f.endsWith(".md"));
-        if (!hasKb) {
+        const hasMem =
+          (fs.existsSync(memDir) && fs.readdirSync(memDir).some((f) => f.endsWith(".md"))) ||
+          (fs.existsSync(kbDir) && fs.readdirSync(kbDir).some((f) => f.endsWith(".md")));
+        if (!hasMem) {
           return {
             action: "kb_onboard",
             instruction:
-              "FIRST STEP: build this project's knowledge base. Explore the repo (folders, package.json, route definitions, key components) and fill these keys via kb_put: overview, stack, structure (folder map + one-line purpose per important file + entry points), screens (route->purpose table if any), flows, conventions. structure.md is the fast-reference layer; agents resolve most questions from it.",
+              "FIRST STEP: build this project's memory. Explore the repo (folders, package.json, route definitions, key components) and fill these keys via prepare_project or kb_put: overview, stack, structure (folder map + one-line purpose per important file + entry points), screens (route->purpose table if any), flows, conventions. structure.md is the fast-reference layer; agents resolve most questions from it.",
             project,
-            kbDir,
+            memoryDir: memDir,
           };
         }
       }
@@ -1001,14 +991,14 @@ export class Store implements IStore {
           summary: pl.summary.slice(0, 200),
         }));
       const project = this.requireProject(fresh.projectId);
-      const kbDir = project.repoPath ? path.join(project.repoPath, ".relay", "kb") : null;
+      const memDir = project.repoPath ? path.join(project.repoPath, ".relay", "memory") : null;
       return {
         action: "plan",
         instruction:
           "Read the task, interpret it, and submit a sectioned draft via submit_plan. Never start implementation without human approval. " +
-          (kbDir ? `FIRST CONTEXT: if ${kbDir}\\overview.md and structure.md exist, Read them. ` : "") +
+          (memDir ? `FIRST CONTEXT: if ${memDir}\\overview.md and structure.md exist, Read them. ` : "") +
           "If there are image attachments, Read them from their absolute paths. " +
-          "VERIFICATION CONTRACT: Read every file listed in affectedFiles BEFORE calling submit_plan; confirm symbols in code; if the KB is missing/wrong, investigate yourself and write findings back via kb_put; include a mandatory 'Doğrulama' section listing what you read. 'Not in KB' does not mean 'not in code'.",
+          "VERIFICATION CONTRACT: Read every file listed in affectedFiles BEFORE calling submit_plan; confirm symbols in code; if the memory is missing/wrong, investigate yourself and write findings back via kb_put; include a mandatory 'Doğrulama' section listing what you read. 'Not in memory' does not mean 'not in code'.",
         task: {
           ...fresh,
           attachments: (fresh.attachments ?? []).map((a) => ({

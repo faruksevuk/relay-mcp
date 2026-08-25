@@ -8,6 +8,7 @@
 - ✅ **Canlı SSE Pano Senkronizasyonu & Diff Görüntüleyici & KB Sağlığı (D-031)**: `GET /api/events` SSE akışı + canlı yeşil rozet; Markdown/Diff satır renklendirmeli (`+`/`-`/`@@`) `FormattedContent` bileşeni; `.relay/kb` doluluk oranları ve eksik belge uyarıları.
 - ✅ **Web Arayüzünden Tek Tıkla IDE Bağlantısı (Deep Links) ve Konfigürasyon İndirme (D-032)**: Cursor (`cursor://`) ve Windsurf (`windsurf://`) tek tıkla doğrudan aç/ekle butonları; `mcp.json` / `config.toml` doğrudan dosya indirme aksiyonları.
 - ✅ **Atomik Onboarding (`prepare_project`), Hibrit KB Hafıza ve Çoklu Komut Keşfi (D-033)**: 8 izin yerine 1 onayda tüm projeyi ve 7 KB belgesini oluşturan atomik MCP aracı; DB+FS hibrit hafıza; Portal ilk yükleme görsel düzeltmesi; Antigravity ve IDE'lerde 5 ayrı slash komutunun otomatik tamamlanması.
+- ✅ **Sıfır-Bilgi Gizliliği (Zero-Knowledge) Yerel Proje Hafızası (`.relay/memory/`) ve IDE Entegrasyonu (D-034)**: Proje mimarisinin merkezi DB'de değil, yalnızca yerel repoda tutulması; modal içinde Cursor/VS Code tek tıkla açma derin bağlantıları ve `/relay-prepare this` çalıştırma rehberi.
 - ✅ `/mcp` doğrulama üçlüsü: PAT ‖ Relay JWT ‖ Supabase session; Ayarlar'da "Bağlı uygulamalar" (iptal dahil).
 - ✅ Smoke'a uçtan uca OAuth E2E'si: DCR→onay→code exchange→JWT'li MCP çağrısı→rotasyon+reuse iptali.
 
