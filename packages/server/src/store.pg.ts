@@ -22,6 +22,7 @@ import type {
   AttachmentMeta,
 } from "@relay/shared";
 import { StoreError } from "./store.js";
+import { canonicalRepoPath } from "@relay/shared";
 
 type Sql = ReturnType<typeof postgres>;
 type Row = Record<string, unknown>;
@@ -188,6 +189,17 @@ export class PgStore implements IStore {
   }
 
   async createProject(input: CreateProjectInput, ctx?: ActorCtx): Promise<Project> {
+    // Idempotent dedup: aynı kanonik repo yolu -> mevcut proje döner (çoklu-CLI güvenliği).
+    if (input.repoPath?.trim()) {
+      const canon = canonicalRepoPath(input.repoPath);
+      const candidates = ctx?.actorId
+        ? await this.sql`select * from projects where owner_id is null or owner_id = ${ctx.actorId}`
+        : await this.sql`select * from projects`;
+      const hit = candidates.find(
+        (r) => r.repo_path && canonicalRepoPath(String(r.repo_path)) === canon
+      );
+      if (hit) return { ...this.mapProject(hit), existing: true } as unknown as Project;
+    }
     const rows = ctx?.actorId
       ? await this.sql`insert into projects (name, description, repo_path, owner_id) values (${input.name.trim()}, ${input.description ?? ""}, ${input.repoPath ?? ""}, ${ctx.actorId}) returning *`
       : await this.sql`insert into projects (name, description, repo_path) values (${input.name.trim()}, ${input.description ?? ""}, ${input.repoPath ?? ""}) returning *`;

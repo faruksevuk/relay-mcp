@@ -118,6 +118,17 @@ try {
     })
   ).json();
 
+  // idempotent dedup: aynı yolun farklı yazımı MEVCUT projeyi döndürmeli
+  const dupProjRes = await fetch(`${BASE}/api/projects`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "A Projesi (tekrar)", repoPath: `${dataDir.replace(/\\/g, "/")}/REPO-A/` }),
+  });
+  const dupProj = await dupProjRes.json();
+  assert.equal(dupProj.id, project.id, "aynı kanonik yol -> aynı proje");
+  assert.equal(dupProj.existing, true, "existing:true işareti gelmeli");
+  console.log("✓ proje dedup (kanonik repo yolu)");
+
   const task = await (
     await fetch(`${BASE}/api/tasks`, {
       method: "POST",

@@ -9,6 +9,7 @@ import {
   PlanStatus,
   TaskStatus,
   canTransition,
+  canonicalRepoPath,
   type ActorCtx,
   type IStore,
   type Project,
@@ -242,6 +243,15 @@ export class Store implements IStore {
 
   async createProject(input: CreateProjectInput, ctx?: ActorCtx): Promise<Project> {
     this.ensureFresh();
+    // Idempotent: aynı kanonik repo yolu için mevcut projeyi döndür (çoklu-CLI dedup).
+    if (input.repoPath?.trim()) {
+      const canon = canonicalRepoPath(input.repoPath);
+      const visible = this.data.projects.filter(
+        (p) => !ctx?.actorId || !p.ownerId || p.ownerId === ctx.actorId
+      );
+      const found = visible.find((p) => p.repoPath && canonicalRepoPath(p.repoPath) === canon);
+      if (found) return { ...found, existing: true } as Project;
+    }
     const ts = nowIso();
     const project: Project = {
       id: randomUUID(),

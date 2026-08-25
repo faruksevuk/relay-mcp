@@ -46,7 +46,7 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     {
       title: "Add a project",
       description:
-        "Register a new project with its local repository path. Use when the user mentions a project that is not registered yet.",
+        "Register a new project with its local repository path. IDEMPOTENT: if a project already exists for the same repo path (any CLI, any path style), the EXISTING project is returned with existing:true — always reuse that id instead of creating duplicates. Use when the user mentions a project that is not registered yet.",
       inputSchema: {
         name: z.string().min(1).describe("Project name, e.g. 'A Projesi'"),
         description: z.string().optional(),

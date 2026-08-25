@@ -232,6 +232,18 @@ export function canTransition(from: PlanStatus, to: PlanStatus): boolean {
   return (PLAN_TRANSITIONS[from] ?? []).includes(to);
 }
 
+/**
+ * Repo yollarını çapraz-CLI karşılaştırılabilir forma indirger:
+ * ters bölü çizgileri düzleştirir, sondaki ayraçları kırpır, Windows yollarını
+ * küçük harfe çevirir (NTFS büyük/küçük harf duyarsız). Posix yolu olduğu gibi bırakır.
+ */
+export function canonicalRepoPath(p: string): string {
+  let s = p.trim().replace(/\\/g, "/");
+  s = s.replace(/\/+$/, "");
+  if (/^[a-z]:\//i.test(s)) s = s.toLowerCase();
+  return s;
+}
+
 export interface IStore {
   readonly dataDir: string;
   onTaskCreated?: (task: { id: string; projectId: string }) => void;

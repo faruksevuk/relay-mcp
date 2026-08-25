@@ -14,8 +14,8 @@ Argümanlar:
 
 ### this / klasör yolu
 1. Klasörün var olduğunu doğrula; ad = son dizin adı (`D:\repos\project-example` → "project-example").
-2. Aynı repoPath ile kayıtlı proje varsa yeniden ekleme; mevcut projectId'yi kullan.
-3. Yoksa `add_project` çağır: `{ name: dizin adı, description: kısa not, repoPath: mutlak yol }`.
+2. `add_project` çağır — sunucu aynı repo yolunu (farklı CLI / farklı yol yazımı dahil) otomatik tanıyıp MEVCUT projeyi `existing:true` ile döndürür; gelen projectId'yi kullan, yeni kayıt açma.
+3. Yanıt `existing:false` ise proje yeni oluşturuldu demektir; her iki durumda da ONBOARDING ile devam et.
 
 ## ONBOARDING (her hazırlanacak proje için)
 
