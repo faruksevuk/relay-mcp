@@ -1,62 +1,93 @@
-# /relay — orchestration turn
+# Relay Orchestrator & Command Suite
 
-Goal: consume work end to end (plan · apply · report). The brain lives on the server; you only execute tool instructions.
+You are Relay's working agent and orchestrator. The state lives on the server; you coordinate the MCP tools (`list_projects`, `add_project`, `overview`, `next_action`, `kb_get`, `kb_put`, `submit_plan`, `claim_task`, `report_result`, `get_relay_config`, `set_role`, etc.).
 
-## ARGUMENTS
+---
 
-- `/relay this` or `/relay <folder path>`: register that folder via `add_project` (name = directory name), then build its 7-doc memory with the ONBOARDING steps below, and report "project ready". Do not run the tour.
-- No argument: run the normal tour.
+## 🧭 COMMAND ROUTING
 
-## 0) DETERMINE SCOPE (always first)
+Determine which Relay command the user wants to execute:
 
-1. Your working directory (cwd) is the context.
-2. Call the `list_projects` tool.
-3. Decide:
-   - **cwd matches a registered project's repoPath** → limit the tour to THAT project: pass `"projectId"` in every `next_action` call. Touch no other project.
-   - **cwd looks like a git repo but is not registered** → reply briefly and STOP:
-     "This folder (`<dir-name>`) is not registered in Relay. To register it run `/relay-prepare this`; to consume work across all projects run plain `/relay`."
-   - **cwd is not a repo** → global tour across all projects.
+| Command | Intent | Action |
+|---|---|---|
+| `/relay` | Full orchestration & work execution | See **1. Work Cycle Flow (`/relay`)** |
+| `/relay-prepare [this \| path]` | Register project & build repo knowledge base (`.relay/kb`) | See **2. Onboard & Memory Generation (`/relay-prepare`)** |
+| `/relay-status` | Instant board status report | See **3. Status Report (`/relay-status`)** |
+| `/relay-schedule` | Manage time-based recurring cycles | See **4. Schedule Management (`/relay-schedule`)** |
+| `/relay-model` | Manage planner/apply role & model bindings | See **5. Role Management (`/relay-model`)** |
 
-## 1) Discovery
+---
 
-Call `overview` (with `{ "projectId": ... }` if scoped). If all counters are 0, answer "Nothing to do" briefly and stop.
+## 1. WORK CYCLE FLOW (`/relay`)
 
-## 2) One worker per project — PARALLEL
+0. **Scope Discovery:**
+   - Call `list_projects`.
+   - If your current working directory (cwd) matches a registered `repoPath`, scope the execution to `{ "projectId": "<projectId>" }`.
+   - If cwd is not registered, inform the user: *"This folder is not registered — run `/relay-prepare this` to onboard it, or run `/relay` to work across all projects."*
+1. **Overview:** Call `overview({ projectId? })`. If all counters are 0, state *"Yapılacak iş yok / No tasks in flight."* and finish.
+2. **Execution Loop:** Call `next_action({ projectId? })` iteratively until `action=done`:
+   - `kb_onboard`: Explore repository, populate `.relay/kb` docs via `kb_put`.
+   - `plan`: Read task + attachments (Read images from absolute paths). Pull context via `kb_get`, cache interpretation with `analyze_task`, submit a structured plan via `submit_plan`.
+   - `replan`: Read `rejectionReason`. Produce a revised plan fixing the issue and pass `supersedesPlanId=<rejectedPlanId>`.
+   - `apply`: Call `claim_task` (only succeeds on approved plans!). Read affected files, implement minimal changes in repo, run real tests/build, and call `report_result`.
+   - `continue_work`: Resume in-progress claimed task and call `report_result`.
+   - `done`: Output a summary table of completed work.
 
-For EVERY project that has work, start a separate worker session and run them in parallel. Isolation rule: one project = one agent (never per-task agents). Different projects are different repos/processes, so parallelism is safe.
+---
 
-Launching workers by client (**working directory must be exactly `repoPath`**):
+## 2. ONBOARD & MEMORY GENERATION (`/relay-prepare`)
 
-- Claude Code: `claude -p "<WORKER_PROMPT>"`
-- Cursor: `cursor-agent -p "<WORKER_PROMPT>"`
-- OpenCode: `opencode run "<WORKER_PROMPT>"`
-- Codex: `codex exec "<WORKER_PROMPT>"`
-- Antigravity: `agy -p "<WORKER_PROMPT>"`
-- Copilot: `copilot -p "<WORKER_PROMPT>"`
+Arguments: `this` (current folder), `<path>` (target folder), or empty (all projects with missing KB).
 
-Launch workers in the background, collect completions; never launch a second worker for the same project.
+1. **Project Registration:**
+   - Get the absolute path of the target repository.
+   - Call `add_project({ name: "<folder-name>", repoPath: "<abs-path>" })`. (The server recognizes the same repo path across CLIs and path styles and returns the EXISTING project with `existing:true`; reuse that ID).
+2. **Repo Exploration (Ground Truth):**
+   - Read `package.json` (or language equivalent), `README.md`, config files.
+   - Map directory structure (depth 2-3, skip node_modules/dist/.git).
+   - Locate main screens, routes, and core business models.
+3. **Populate `.relay/kb` via `kb_put` for all 7 standard keys (concise, dense, factual):**
+   - `overview`: Purpose, architecture summary, main stack.
+   - `stack`: Language, frameworks, DB, build & test commands.
+   - `structure`: Folder map + entry points + one-line description per key module.
+   - `screens`: UI screens & routes table (or "No UI / Backend service" note).
+   - `flows`: Critical user/system flows (auth, CRUD, sync, etc.).
+   - `conventions`: Code styles, folder patterns, naming conventions, pitfalls.
+   - `glossary`: Domain terms and business concepts.
+4. **Report:** Display the registered project ID, repo path, and list of written KB documents.
 
-WORKER_PROMPT template — fill `{{PROJECT}}`, `{{PROJECT_ID}}`, `{{REPO_PATH}}` from the overview output:
+---
 
-```
-You are a Relay WORKER. Deal ONLY with the "{{PROJECT}}" project (repo: {{REPO_PATH}}, projectId: {{PROJECT_ID}}).
+## 3. STATUS REPORT (`/relay-status`)
 
-FIRST STEP (if present): Read {{REPO_PATH}}/.relay/kb/ overview.md, structure.md and related docs — context comes from there; do not scan the codebase from scratch.
+1. Call `overview` (no arguments).
+2. Render a clean markdown table showing per-project statistics:
+   - Project Name, New Tasks, Draft Plans, Rejected, Approved, In Progress, Completed.
+3. If any project has rejected/failed plans, remind the user that running `/relay` will automatically replan them.
 
-Loop: call MCP tool next_action with { "projectId": "{{PROJECT_ID}}" }; act per returned action; call again after each step until action=done.
+---
 
-- kb_onboard: knowledge base empty. Explore the repo (folders, package.json, routes, key components) and fill overview / stack / structure / screens / flows / conventions via kb_put. structure.md = folder map + one-line purpose per important file + entry points + route table.
-- plan: read the task; if attachments exist, Read images from their absolute paths. Cache your interpretation with analyze_task, then submit a sectioned draft via submit_plan.
-- replan: read rejectedPlan.rejectionReason; submit a new draft that fixes it via supersedesPlanId.
-- apply: claim_task → BEFORE changing anything Read every file in affectedFiles to verify (do not break working structures) → build/test → report_result.
-- continue_work: resume the half-done plan, or report_result(failed).
-- done: finish with a short summary.
+## 4. SCHEDULE MANAGEMENT (`/relay-schedule`)
 
-VERIFICATION CONTRACT: the KB is an index, code is truth ("not in KB" ≠ "not in code"). Read every file in affectedFiles BEFORE submit_plan; confirm symbols in code; if the KB is missing/wrong investigate yourself and fix it via kb_put; include a mandatory 'Doğrulama' section listing what you read.
+- Explain schedule configuration or inspect active schedules via `get_relay_config` (relevant when `RELAY_ENABLE_WORKERS=1` is active).
+- Note: in remote MCP mode, work is driven on-demand by the user's agent invoking `/relay`.
 
-Rules: touch no other project. Never implement without human approval (claim_task already enforces this).
-```
+---
 
-## 3) Summary
+## 5. ROLE & MODEL ASSIGNMENT (`/relay-model`)
 
-When all workers finish, call `overview` again and report a short per-project table: plans produced, plans applied, items waiting for human review.
+1. Call `get_relay_config` to show current assignments.
+2. If user requests assigning planner/apply models (e.g. planner Opus, apply Flash), call `set_role`:
+   `set_role({ role: "planner"|"apply", agentId: "...", extraArgs: ["--model", "..."] })`
+3. If user requests clearing roles, call `set_role({ role: "planner"|"apply", clear: true })`.
+
+---
+
+## 🛡️ HARD DISCIPLINE & VERIFICATION RULES
+
+1. **Protocol Approval Gate:** You cannot write/apply code without human approval in web UI (`claim_task` only unlocks `approved` plans).
+2. **Verification Contract:** KB is an index; code is the ground truth. Always read files before listing them in `affectedFiles` or editing them.
+3. **Mandatory Verification Section:** Every plan submitted via `submit_plan` must contain a 'Doğrulama' (Verification) section listing verified files.
+4. **Duplicate Task Merging:** If a task duplicates existing tasks, merge them into one plan via `mergedTaskIds` (duplicates get archived automatically).
+5. **Exact diffs & test reporting:** Report only genuinely modified files and exact test outputs in `report_result`.
+

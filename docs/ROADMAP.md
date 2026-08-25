@@ -3,6 +3,7 @@
 - ✅ **Faz A — anahtarsız bağlanma**: `auth_login`/`auth_poll` MCP araçları; ajan tarayıcı onay URL'i üretir (`/#/connect/<code>`), onayda tek kullanımlık hesaba-bound PAT döner (0005 handshake tablosu, 10 dk TTL). Setup promptu artık anahtar şartı koşmuyor.
 - ✅ **Faz B — OAuth 2.1 AS**: ES256 access JWT (aud-bound) + JWKS, açık DCR (redirect_uri https/loopback kısıtlı), `/authorize` consent sayfası (login gömülü), `/token` code+refresh grant'ları, rotasyon + reuse'te aile iptali, PRM `authorization_servers` dolumu → Claude Code/Cursor native "Authenticate" akışı hazır.
 - ✅ **Kurulum Kapanış Disiplini (D-028)**: Erken token yasak listesi + 2 adımlı katı beyaz liste kapanış yönergesi (test/script/whoami yasak; doğrudan header ekleme + skill indirme).
+- ✅ **Global Skill ve Birleşik Komut Ailesi (D-029)**: Antigravity skill hedefi `~/.gemini/config/skills/relay/SKILL.md` (global scope); `SKILL.md` ve `commands/relay.md` birleşik super-skill olarak `/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model` akışlarını tek dosyada kapsar.
 - ✅ `/mcp` doğrulama üçlüsü: PAT ‖ Relay JWT ‖ Supabase session; Ayarlar'da "Bağlı uygulamalar" (iptal dahil).
 - ✅ Smoke'a uçtan uca OAuth E2E'si: DCR→onay→code exchange→JWT'li MCP çağrısı→rotasyon+reuse iptali.
 

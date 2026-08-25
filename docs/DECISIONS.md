@@ -270,3 +270,14 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 3. Erken token ağırlığı prensibiyle yasaklar hem prompt'un en başında hem de kapanış talimatı öncesinde tekrarlandı.
 4. Bitiş cümlesi doğrudan `'Relay bağlı ✅'` olarak kilitlendi.
 
+---
+
+## D-029 — Global Skill Hedefi ve Birleşik Komut Ailesi (Unified Super-Skill) (2026-08-25)
+
+**Bağlam:** Kurulum promptu Antigravity için göreli `.agents/skills/relay/SKILL.md` (proje-özel) yoluna yazıyordu; bu nedenle başka projelerde veya yeni oturumlarda `/relay` görünmüyordu. Ayrıca sadece tek dosya indirildiği için `/relay-prepare`, `/relay-status`, `/relay-schedule` alt komutları istemcilere ulaşmıyordu.
+
+**Karar:**
+1. Antigravity skill hedef yolu kesin olarak kullanıcı-global dizinine çekildi: `~/.gemini/config/skills/relay/SKILL.md`. Böylece tüm projelerdeki oturumlarda `/relay` anında keşfedilir.
+2. `SKILL.md` ve `commands/relay.md`, tek bir **Birleşik Komut Ailesi (Unified Super-Skill)** olarak yeniden yapılandırıldı: `/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model` akışları tek dosya indirmeyle modele öğretildi.
+
+

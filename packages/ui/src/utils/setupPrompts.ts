@@ -48,7 +48,7 @@ const CMD_URL = `${BASE}/commands/relay.md`;
 function skillTarget(agent: AgentDef): { url: string; path: string } {
   switch (agent.id) {
     case "antigravity":
-      return { url: SKILL_URL, path: ".agents/skills/relay/SKILL.md" };
+      return { url: SKILL_URL, path: "~/.gemini/config/skills/relay/SKILL.md" };
     case "claude-code":
       return { url: SKILL_URL, path: "~/.claude/skills/relay/SKILL.md" };
     default:
