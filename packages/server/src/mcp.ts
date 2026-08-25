@@ -372,16 +372,29 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
   server.registerTool(
     "auth_poll",
     {
-      title: "Poll a pending browser login",
-      description: "Poll the handshake created by auth_login. status=pending means the human has not approved yet.",
+      title: "Wait for a pending browser login",
+      description:
+        "LONG-POLL: waits up to ~20s server-side for the human to approve the browser page created by auth_login. Call it ONCE right after showing the URL; if it returns status=pending the human simply hasn't approved yet — remind them and call again (max 3 calls). On status=ok save the returned apiKey into this server's Authorization header config.",
       inputSchema: {
         code: z.string().min(4),
+        waitSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .max(25)
+          .optional()
+          .describe("Server-side wait window; default 20s. Keeps a single call alive while the human approves."),
       },
     },
-    async ({ code }) => {
+    async ({ code, waitSeconds }) => {
       try {
-        const st = await store.handshakeStatus(code);
-        if (st === "pending") return json({ status: "pending", retryInSec: 5 });
+        const deadline = Date.now() + Math.min(Math.max(waitSeconds ?? 20, 0), 20) * 1000;
+        let st = await store.handshakeStatus(code);
+        while (st === "pending" && Date.now() < deadline) {
+          await new Promise((r2) => setTimeout(r2, 500));
+          st = await store.handshakeStatus(code);
+        }
+        if (st === "pending") return json({ status: "pending", hint: "human has not approved yet; remind them and call auth_poll once more" });
         if (st === "completed") {
           const got = await store.consumeHandshake(code, "agent-login");
           if (!got) return json({ status: "expired" });

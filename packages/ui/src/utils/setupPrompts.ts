@@ -1,22 +1,23 @@
 import type { AgentDef } from "@relay/shared";
 
 /**
- * Kurulum stratejisi (D-028 / D-029):
- * - Bu prompt SADECE MCP bağlantısını kurar. Proje kaydı, KB, /relay turu YOK —
- *   bunlar kullanıcı /relay-prepare veya /relay yazınca başlar.
- * - Skill/komut dosyaları ajan tarafından ÜRETİLMEZ; sunucudan İNDİRİLİR
- *   (tek fetch+write, LLM üretimi yok).
- * - Cihaz-akışında anahtar sonrası kapanış TEK TUR: header satırı + skill indirme birlikte.
+ * Kurulum stratejisi (D-028/D-029/D-030):
+ * - Bu prompt SADECE MCP bağlantısını kurar; 2 ajan turu hedefler.
+ *   TUR-1: config yaz + auth_login çağır + URL'yi göster.
+ *   TUR-2: auth_poll (long-poll, ~20 sn sunucuda bekler) → ok ise kapanış işlemleri AYNI TURDA.
+ * - Skill/komut dosyaları İNDİRİLİR, üretilmez. Proje kaydı/KB/tur YOK — kullanıcı komutu verirse başlar.
+ * - Kurulum sırasında başka HİÇBİR araç/fetch çağrısı yasaktır (repo gezme, list_tasks vb.).
  */
 
 const BASE = "https://relay-mcp.com";
 const GLOBAL_NOTE =
-  "ÖNEMLİ: Kaydı KULLANICI (global) kapsamında yap — proje-local kurma; böylece her projede /relay çalışır.";
+  "ÖNEMLİ: Kayıt KULLANICI (global) kapsamında — proje-local kurma. Her projede /relay çalışsın.";
+const FOCUS_NOTE =
+  "DISIPLİN: Kurulum boyunca aşağıdaki adımlar dışında HİÇBİR araç/fetch çağırma; repo/klasör gezme, task listeleme, proje oluşturma, KB yazma yok.";
 
 const SKILL_URL = `${BASE}/commands/skills/relay/SKILL.md`;
 const CMD_URL = `${BASE}/commands/relay.md`;
 
-/** Skill destekleyenler SKILL.md indirir; diğerleri komut md'sini indirir. */
 function skillTarget(agent: AgentDef): { url: string; path: string } {
   switch (agent.id) {
     case "antigravity":
@@ -38,10 +39,7 @@ function configBlock(agent: AgentDef, apiKey: string): string {
   }
   const payload =
     agent.id === "opencode"
-      ? {
-          $schema: "https://opencode.ai/config.json",
-          mcp: { relay: { type: "remote", ...server } },
-        }
+      ? { $schema: "https://opencode.ai/config.json", mcp: { relay: { type: "remote", ...server } } }
       : { mcpServers: { relay: server } };
   return JSON.stringify(payload, null, 2);
 }
@@ -66,58 +64,62 @@ export function generateAllInOnePrompt(agent: AgentDef, apiKey: string): string 
   const nativeOauth = agent.id === "claude-code" || agent.id === "cursor";
   const skill = skillTarget(agent);
 
-  // --- TUR 1: config'i yaz (anahtar varsa header dahil; yoksa çıplak URL) ---
-  const step1 = [
-    "1) MCP bağlantısını GLOBAL yapılandır (tek dosya düzenlemesi):",
-    `   Hedef: ${globalConfigTarget(agent)}`,
+  // ---- TUR 1 ----
+  const turn1 = [
+    "TUR 1 (tek cevapta ikisini de yap):",
+    `a) MCP bağlantısını GLOBAL yapılandır → ${globalConfigTarget(agent)}:`,
     "   ```" + (agent.mcpFormat === "toml" ? "toml" : "json"),
     configBlock(agent, apiKey),
     "   ```",
-  ].join("\n");
+    hasKey
+      ? "b) Bağlantı tamam — kimlik adımı yok."
+      : "b) auth_login aracını ÇAĞIR; dönen onay URL'ini kullanıcıya BÜYÜK ve tıklanabilir şekilde göster",
+      hasKey ? "" : "   ('Tarayıcıda açıp onaylayın' diye).",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-  // --- TUR 2-3: kimlik ---
-  let authSteps: string;
+  // ---- TUR 2 ----
+  let turn2: string;
   if (hasKey) {
-    authSteps = [
-      "2) Bağlantı hazır — ekstra adım yok.",
-      "3) Doğrulama (opsiyonel): whoami çağır, account-scoped döner.",
+    turn2 = [
+      "TUR 2:",
+      "- whoami çağır (account-scoped beklenir). Sorun varsa config'i düzelt.",
+      `- Kapanış: ${skill.url} adresindeki dosyayı indirip ${skill.path} konumuna kaydet.`,
+      'Sonra şu cümleyi söyle ve DUR: "Relay bağlı ✅ — herhangi bir projede /relay çalıştırabilirsin."',
     ].join("\n");
   } else if (nativeOauth) {
-    authSteps = [
-      "2) Kimlik (OAuth — istemci yönetir):",
-      `   Kullanıcıya söyle: istemcisinde "/mcp" menüsünü açıp Relay → Authenticate'e bassın.`,
-      "   Tarayıcı onayı bitince bağlantı otomatik tamamlanır; config'e DOKUNMA.",
-      "   Sonrasında whoami ile teyit et (account-scoped beklenir).",
-      "",
-      "**Yedek (OAuth paneli çıkmadıysa):**",
-      "- `auth_login` çağır → onay URL'ini kullanıcıya göster →",
-      "  `auth_poll({code})`'i 2-3 sn'de bir çağır; status=ok'ta dönen apiKey'i",
-      "  config'e `\"Authorization\": \"Bearer <apiKey>\"` olarak EKLE (tek küçük düzenleme).",
+    turn2 = [
+      "TUR 2 (kullanıcı Authenticate'e bastıktan sonra):",
+      "- whoami çağır; account-scoped dönene kadar bekleme yoksa kullanıcıya /mcp menüsünü hatırlat (max 1 tekrar).",
+      `- Kapanış (AYNI TURDA): ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet.`,
+      'Sonra şu cümleyi söyle ve DUR: "Relay bağlı ✅ — herhangi bir projede /relay çalıştırabilirsin."',
     ].join("\n");
   } else {
-    authSteps = [
-      "2) Kimlik (cihaz-akışı):",
-      "- `auth_login` çağır → dönen onay URL'ini kullanıcıya BÜYÜKçe göster.",
-      "- `auth_poll({code})`'i 2-3 sn'de bir çağır; status=pending iken bekleme dışında hiçbir iş yapma.",
-      "",
-      "3) KAPANIŞ (onaydan sonra TEK TURDA tamamla):",
-      `- a) config'e tek satır ekle: \\"Authorization\\": \\"Bearer <poll'tan dönen apiKey>\\"`,
-      `- b) Skill'i İNDİR ve kaydet (içeriğini kendin yazma!):`,
-      `     URL: ${skill.url}`,
-      `     Kayıt yeri: ${skill.path}`,
-      "- c) (opsiyonel) whoami ile teyit et.",
+    turn2 = [
+      "TUR 2 (onayı takip — TEK çağrı bekler):",
+      "- auth_poll aracını çağır: { \"code\": <TUR 1'deki code>, \"waitSeconds\": 20 }.",
+      "  Bu çağrı sunucu tarafında ~20 sn insan onayını BEKLER (sen ekstra poll yapma).",
+      "- status=ok dönerse AYNI TURDA kapanışı yap:",
+      `   • config'e tek satır ekle: \\"Authorization\\": \\"Bearer <apiKey>\\"`,
+      `   • ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet (içeriğini üretme!).`,
+      "- status=pending dönerse (insan henüz onaylamadı): kullanıcıya onay sayfasını hatırlat",
+      "  ve auth_poll'u EN FAZLA 2 kez daha çağır. Başka hiçbir araca dokunma.",
+      'Kapanış cümlesi: "Relay bağlı ✅ — herhangi bir projede /relay çalıştırabilirsin."',
     ].join("\n");
   }
 
   return [
-    "Relay MCP bağlantı kurulumu. SADECE bağlantıyı kur — proje kaydı, hafıza (KB), kod inceleme veya /relay turu YAPMA; bunlar kullanıcı /relay-prepare veya /relay yazınca başlar. Toplam süre hedefi <30 saniye.",
+    "Relay MCP bağlantı kurulumu — SADECE bağlantı. 2 ajan turu sürer.",
+    "YASAK: repo/klasör gezme, task/proje listeleme veya oluşturma, KB yazma, ekstra fetch — bunlar kullanıcı /relay-prepare veya /relay derse başlar.",
     "",
-    step1,
+    FOCUS_NOTE,
     "",
-    authSteps,
+    turn1,
+    "",
+    turn2,
     "",
     GLOBAL_NOTE,
-    "Kurulum bittiğinde şunu söyle ve DUR: \"Relay bağlı ✅ — herhangi bir projede /relay çalıştırabilirsin. Bu repo için ilk kez kullanacaksan önce /relay-prepare this.\"",
   ].join("\n");
 }
 

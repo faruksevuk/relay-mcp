@@ -23,22 +23,28 @@ const COMMANDS = [
 const PLAYBOOKS = [
   ["Feedback geldiğinde", "Müşteri mesajını veya ekran görüntüsünü panoya '+ Yeni Görev' olarak ekle — ya da müşteri portalı linkini paylaş. Ajan görsel ekleri kendisi okur."],
   ["Plan incelemesinde", "Ajan bölümlü bir taslak sunar: gelen feedback, anlamlandırma, çözüm yaklaşımı, doğrulama. Beğenmediysen red sebebini net yaz; AI bu sebeple revize eder."],
-  ["Onaydan sonra", "Onayladığın an ajan 'claim_task' ile işi üstlenir, repoda uygular, testlerini koşar ve sonucu panoya yazar. Sen yalnızca sonucu okursun."],
+  ["Onaydan sonra", "Onayladığın an ajan 'claim_task' ile işi üstlenir, repoda uygula, testlerini koşar ve sonucu panoya yazar."],
+  ["Müşteri Portalı", "Projeler sayfasından portala aç: herkese özel link paylaş (kategori + Ctrl+V ekran görüntüsü destekli). Gelen her bildirim otomatik görev olur."],
 ] as const;
 
-const MCP_TOOLS = [
-  ["overview", "Tüm projelerdeki açık iş sayaçları — minimum token"],
-  ["next_action", "Önceliklendirilmiş tek iş paketi; ajan döngüsü bunu izler"],
-  ["list_tasks", "Ham görevler + gömülü repo yolları"],
-  ["analyze_task", "Görev/görsel yorumunu tek seferlik önbelleğe alır"],
-  ["submit_plan", "Bölümlü çözüm planını insan onayına sunar"],
-  ["claim_task", "Yalnızca onaylı planı üstlenir (onay kapısı)"],
-  ["report_result", "Sonuç, değişen dosyalar ve test çıktılarını bildirir"],
-  ["whoami", "Bağlantı/hesap teyidi — kurulum sonrası ilk çağrı"],
-];
-
 export function Guide() {
-  const [t] = useT();
+  const [t, lang] = useT();
+  const L = lang === "en";
+  const playbooks = L
+    ? [
+        ["When feedback arrives", "Paste the customer message or screenshot as '+ New Task' on the board — or share the customer portal link. The agent reads image attachments itself."],
+        ["Reviewing a plan", "The agent submits a sectioned draft: incoming feedback, interpretation, approach, verification. If it misses, write a crisp rejection reason — the AI revises from it."],
+        ["After approval", "The moment you approve, the agent claims the task, applies it in-repo, runs tests and reports back to the board."],
+        ["Customer Portal", "Enable it from Projects: share a public link (categories + Ctrl+V screenshots). Every submission becomes a task automatically."],
+      ] as const
+    : PLAYBOOKS;
+  const commands = L
+    ? [
+        { cmd: "/relay", desc: "Full cycle: plan pending tasks, revise rejected ones, apply approved plans in-repo.", usage: "/relay" },
+        { cmd: "/relay-prepare", desc: "Register the current repo into Relay and build its .relay/kb project memory.", usage: "/relay-prepare this" },
+        { cmd: "/relay-status", desc: "Instant summary of open tasks, drafts and approvals across projects.", usage: "/relay-status" },
+      ]
+    : COMMANDS;
   const session = getSession();
   const [tab, setTab] = useState<"setup" | "flow" | "commands" | "tools">("setup");
   const [selectedAgent, setSelectedAgent] = useState("cursor");
@@ -163,7 +169,7 @@ export function Guide() {
 
       {tab === "commands" && (
         <div className="cards" style={{ maxWidth: 720 }}>
-          {COMMANDS.map((c) => (
+          {commands.map((c) => (
             <div className="card row" key={c.cmd} style={{ justifyContent: "space-between" }}>
               <div>
                 <code style={{ fontSize: 13.5, fontWeight: 700 }}>{c.cmd}</code>
@@ -178,7 +184,28 @@ export function Guide() {
 
       {tab === "tools" && (
         <div className="tools-grid">
-          {MCP_TOOLS.map(([n, d]) => (
+          {(L
+            ? [
+                ["overview", "Compact per-project counters of open work — minimum tokens"],
+                ["next_action", "One prioritized work package; the agent loop follows it"],
+                ["list_tasks", "Raw tasks with embedded repo paths"],
+                ["analyze_task", "Cache a one-time interpretation of a task/screenshot"],
+                ["submit_plan", "Submit the sectioned solution plan for human approval"],
+                ["claim_task", "Claims only approved plans (the approval gate)"],
+                ["report_result", "Reports outcome, changed files and test output"],
+                ["whoami", "Connection/account sanity check — first call after setup"],
+              ]
+            : [
+                ["overview", "Tüm projelerdeki açık iş sayaçları — minimum token"],
+                ["next_action", "Önceliklendirilmiş tek iş paketi; ajan döngüsü bunu izler"],
+                ["list_tasks", "Ham görevler + gömülü repo yolları"],
+                ["analyze_task", "Görev/görsel yorumunu tek seferlik önbelleğe alır"],
+                ["submit_plan", "Bölümlü çözüm planını insan onayına sunar"],
+                ["claim_task", "Yalnızca onaylı planı üstlenir (onay kapısı)"],
+                ["report_result", "Sonuç, değişen dosyalar ve test çıktılarını bildirir"],
+                ["whoami", "Bağlantı/hesap teyidi — kurulum sonrası ilk çağrı"],
+              ]
+          ).map(([n, d]) => (
             <div className="tool-item" key={n}>
               <span className="n">{n}</span>
               <p className="d">{d}</p>
