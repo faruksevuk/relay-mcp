@@ -29,6 +29,7 @@ export function Settings() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [roles, setRoles] = useState<RolesState>({});
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
+  const [connections, setConnections] = useState<{ client_id: string; client_name: string; created_at: string }[]>([]);
   const [commandMd, setCommandMd] = useState<Record<string, string>>({});
 
   const loadKeys = () => {
@@ -44,6 +45,7 @@ export function Settings() {
     }
     api.audit(20).then(setAuditRows).catch(() => {});
     api.getConfig().then((cfg) => cfg && setRoles(cfg.roles ?? {})).catch(() => {});
+    api.oauthConnections().then(setConnections).catch(() => {});
     loadKeys();
   }, []);
 
@@ -204,6 +206,39 @@ export function Settings() {
           </div>
         </section>
       )}
+
+      {/* ---- bağlı uygulamalar (OAuth) ---- */}
+      <section className="settings-section">
+        <h2>Bağlı uygulamalar</h2>
+        <p className="sec-sub">
+          Hesabına OAuth ile bağlanan ajan/istemciler. İptal ettiğinde ilgili tüm erişim anahtarları anında düşer.
+        </p>
+        <div className="card">
+          {connections.length === 0 ? (
+            <p className="empty small">Henüz OAuth bağlantısı yok.</p>
+          ) : (
+            connections.map((c) => (
+              <div key={c.client_id} className="row" style={{ justifyContent: "space-between", padding: "8px 2px", borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <strong style={{ fontSize: 13.5 }}>{c.client_name}</strong>
+                  <p className="hint mono">{c.created_at ? new Date(c.created_at).toLocaleDateString("tr-TR") : ""}</p>
+                </div>
+                <button
+                  className="btn danger sm"
+                  onClick={() =>
+                    void api
+                      .revokeOauthConnection(c.client_id)
+                      .then(() => setConnections((prev) => prev.filter((x) => x.client_id !== c.client_id)))
+                      .catch((e) => setError(String(e)))
+                  }
+                >
+                  Kaldır
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
 
       {/* ---- audit ---- */}
       <section className="settings-section">

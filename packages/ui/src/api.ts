@@ -197,6 +197,10 @@ export const api = {
     }),
 
   audit: (limit = 20) => req<AuditRow[]>(`/api/audit?limit=${limit}`),
+  oauthConnections: () =>
+    req<{ client_id: string; client_name: string; created_at: string }[]>("/api/auth/connections"),
+  revokeOauthConnection: (clientId: string) =>
+    req<{ revoked: number }>(`/api/auth/connections/${clientId}`, { method: "DELETE" }),
   getConfig: () =>
     req<{ roles: RolesState; schedules: ScheduleRow[]; triggers: { feedbackAdded?: boolean } } | null>(
       "/api/config"

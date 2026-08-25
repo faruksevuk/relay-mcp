@@ -12,6 +12,7 @@ import { Guide } from "./pages/Guide";
 import { PortalPage } from "./pages/PortalPage";
 import { LoginPage } from "./pages/Login";
 import { ConnectPage } from "./pages/ConnectPage";
+import { OauthAuthorizePage } from "./pages/OauthAuthorizePage";
 import { CommandPalette, useCommandPalette } from "./components/CommandPalette";
 import { Toaster } from "./components/Toast";
 import { getSession } from "./session";
@@ -65,6 +66,15 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 }
 
 export default function App() {
+  // Path-tabanlı OAuth /authorize: istemciler tarayıcıyı gerçek path ile açar (hash router dışı)
+  if (window.location.pathname === "/oauth/authorize") {
+    return (
+      <ErrorBoundary>
+        <OauthAuthorizePage />
+      </ErrorBoundary>
+    );
+  }
+
   const route = useHashRoute();
   const view = route[0] ?? "";
 

@@ -232,6 +232,14 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 
 **Gerekce:** `STORE=db` secildiginde tum REST API, MCP stdio/HTTP ve scheduler rotalari hicbir degisiklik gerekmeden sorunsuz calisir. `project.lock` Zod semasina eklenerek dosya yuklemesinde kilit bilgisinin silinmesi onlendi.
 
+## D-026 — Cihaz-akisi hesap baglama (Faz A, 2026-08-24)
+
+**Karar:** Kurulum artik API anahtari gerektirmez. Anahtarsiz ajan `auth_login` aracini cagirir; sunucu tek-kullanimlik kod uretip `/#/connect/<code>` onay sayfasini verir. Insan taraycida Relay (Supabase) hesabiyla girip onaylar; ajan `auth_poll` ile bekleyip hesaba-bound PAT alir ve kendi config'ine yazar. Handshake'ler Postgres'te (`0005`, 10 dk TTL, tek kullanim); `/mcp` kapisi `auth_login/auth_poll`'u kimliksiz allowlist'te tutar.
+
+## D-027 — Gercek OAuth 2.1 yetkilendirme sunucusu (Faz B, 2026-08-24)
+
+**Karar:** Relay, kendi AS'ini barindirir: ES256 imzali kisa-omurlu access JWT (`aud=https://relay-mcp.com/mcp`, RFC 8707), donen refresh tokenlari aile bazinda rotasyonlu (reuse tespitinde tum aile iptal), PKCE-S256 zorunlu, acik DCR (redirect_uri yalniz https veya localhost loopback), tek kapsam `relay:use`. Uclar: `/.well-known/oauth-authorization-server` + `/jwks.json` + `/api/oauth/register|token|client|authorize/approve`; PRM'nin `authorization_servers` alani dolduruldu boylece Claude Code/Cursor native "Authenticate" akisini kesfeder. `/mcp` dogrulamasi `PAT || Relay JWT || Supabase session` kabul eder; issuer sabittir (`RELAY_PUBLIC_ORIGIN`) — preview ortamlarda OAuth devre disi, PAT/cihaz akisi gecerli. Onay ucu tarayici oturumu VEYA hesaba-bound PAT kabul eder (E2E programatik onay icin).
+
 ## D-023 - HTTP MCP ve REST Guvenlik Sertlestirmesi
 
 **Karar:** `POST /mcp` rotasina `authRequired=true` durumunda Bearer token / PAT (`rk_...`) zorunlulugu eklendi. `/api/hooks/:slug` genel webhook'u `HOOK_SECRET` yoksa fail-closed calisir. IP tabanli rate-limit Map'leri periyodik TTL temizleyicisi ile bellek sizintisina karsi korumaya alindi. Supabase veritabanina `0003_security_and_rls.sql` ile RLS politikalari uygulandi.

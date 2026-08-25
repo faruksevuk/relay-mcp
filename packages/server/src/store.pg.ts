@@ -83,6 +83,10 @@ export class PgStore implements IStore {
   readonly dataDir: string;
   readonly dbPath = "postgres";
   private sql: Sql;
+  /** OAuth katmanı için ham SQL erişimi (IStore dışı, sunucu-özeli). */
+  get sqlHandle(): Sql {
+    return this.sql;
+  }
   onTaskCreated?: (t: { id: string; projectId: string }) => void;
 
   constructor(dataDir: string) {

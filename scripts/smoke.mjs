@@ -388,6 +388,93 @@ try {
   assert.equal(projectsNow.length, 1);
   console.log("✓ görev otomatik tamamlandı; proje/görev/plan tutarlı");
 
+  // ---------- 8: OAuth 2.1 E2E ----------
+  {
+    const { randomBytes, createHash } = await import("node:crypto");
+
+    const reg = await fetch(`${BASE}/api/oauth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "smoke-cli", redirect_uris: ["http://127.0.0.1:8765/callback"] }),
+    });
+    assert.equal(reg.status, 201, "DCR 201 olmalı");
+    const client = await reg.json();
+    assert.ok(client.client_id.startsWith("rc_"), "client_id rc_ ile başlamalı");
+
+    const verifier = randomBytes(48).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+
+    const appr = await fetch(`${BASE}/api/oauth/authorize/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${createdKey.key}` },
+      body: JSON.stringify({
+        client_id: client.client_id,
+        redirect_uri: "http://127.0.0.1:8765/callback",
+        code_challenge: challenge,
+        state: "st-1",
+      }),
+    });
+    assert.equal(appr.status, 200, "onay 200 olmalı");
+    const { redirect } = await appr.json();
+    const code = new URL(redirect).searchParams.get("code");
+    assert.ok(code && new URL(redirect).searchParams.get("state") === "st-1", "code+state dönmeli");
+
+    const tok = await fetch(`${BASE}/api/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: client.client_id,
+        redirect_uri: "http://127.0.0.1:8765/callback",
+        code_verifier: verifier,
+      }),
+    });
+    assert.equal(tok.status, 200);
+    const tokens = await tok.json();
+    assert.equal(tokens.access_token.split(".").length, 3, "access token JWT şeklinde olmalı");
+    assert.equal(tokens.scope, "relay:use");
+
+    const mcpRes = await fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${tokens.access_token}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "whoami", arguments: {} } }),
+    });
+    const raw = await mcpRes.text();
+    const dataLine = raw.split("\n").find((l) => l.startsWith("data:"));
+    const payload = JSON.parse(dataLine ? dataLine.replace(/^data:\s*/, "") : raw);
+    const who = JSON.parse(payload.result?.content?.[0]?.text ?? "{}");
+    assert.equal(who.mode, "account-scoped", "JWT ile hesap kapsamı açılmalı");
+    console.log("✓ OAuth: DCR → onay → code exchange → JWT'li MCP çağrısı");
+
+    const rot = await fetch(`${BASE}/api/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client.client_id }),
+    });
+    assert.equal(rot.status, 200, "ilk rotasyon 200 olmalı");
+    const rt2 = await rot.json();
+
+    const reuse = await fetch(`${BASE}/api/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client.client_id }),
+    });
+    assert.equal(reuse.status, 400, "eski refresh reuse invalid_grant olmalı");
+
+    const after = await fetch(`${BASE}/api/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: rt2.refresh_token, client_id: client.client_id }),
+    });
+    assert.equal(after.status, 400, "reuse sonrası aile iptal edilmeli");
+    console.log("✓ OAuth refresh rotasyonu + reuse'te aile iptali");
+  }
+
   console.log("\nSMOKE TEST BAŞARILI ✔");
 } finally {
   if (serveProc) serveProc.kill();

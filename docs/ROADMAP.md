@@ -1,3 +1,10 @@
+## v0.12 — Kimlik katmanı: cihaz-akışı + OAuth 2.1 AS (2026-08-24)
+
+- ✅ **Faz A — anahtarsız bağlanma**: `auth_login`/`auth_poll` MCP araçları; ajan tarayıcı onay URL'i üretir (`/#/connect/<code>`), onayda tek kullanımlık hesaba-bound PAT döner (0005 handshake tablosu, 10 dk TTL). Setup promptu artık anahtar şartı koşmuyor.
+- ✅ **Faz B — OAuth 2.1 AS**: ES256 access JWT (aud-bound) + JWKS, açık DCR (redirect_uri https/loopback kısıtlı), `/authorize` consent sayfası (login gömülü), `/token` code+refresh grant'ları, rotasyon + reuse'te aile iptali, PRM `authorization_servers` dolumu → Claude Code/Cursor native "Authenticate" akışı hazır.
+- ✅ `/mcp` doğrulama üçlüsü: PAT ‖ Relay JWT ‖ Supabase session; Ayarlar'da "Bağlı uygulamalar" (iptal dahil).
+- ✅ Smoke'a uçtan uca OAuth E2E'si: DCR→onay→code exchange→JWT'li MCP çağrısı→rotasyon+reuse iptali.
+
 ## v0.11 — Uretim sertlestirmesi: sahiplik, DB ekleri, protokol uyumu (2026-08-24)
 
 - ✅ **Faz 0 P0'lar kapandi**: `/api/auth/refresh` rota eklendi (sessiz token yenileme artik calisir); ConfigStore `triggers` persist; hardcoded Supabase degerleri koddan silindi (yalnizca env).

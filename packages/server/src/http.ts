@@ -16,10 +16,21 @@ import {
   type IStore,
 } from "@relay/shared";
 import { buildMcpServer } from "./mcp.js";
-import { StoreError } from "./store.js";
+import { StoreError, Store } from "./store.js";
 import { ConfigStore } from "./config.js";
 import { parseSchedule } from "./schedule.js";
 import { getUserFromRequest } from "./auth.js";
+import { PgStore } from "./store.pg.js";
+import {
+  makeOauthBackend,
+  oauthServerMetadata,
+  jwksDocument,
+  verifyRelayJwt,
+  validRedirectUri,
+  s256,
+  issueAccessToken,
+  SCOPE,
+} from "./oauth.js";
 
 export interface ServerInfo {
   dataDir: string;
@@ -139,6 +150,18 @@ async function verifyAuth(req: Request, store: IStore): Promise<boolean> {
     return true;
   }
 
+  // 2) Relay OAuth access JWT (ES256, aud=<origin>/mcp)
+  const jwt = verifyRelayJwt(token);
+  if (jwt) {
+    (req as unknown as { relayActor?: { kind: "oauth"; ownerId?: string } }).relayActor = {
+      kind: "oauth",
+      ownerId: jwt.accountId,
+    };
+    (req as unknown as { authUser?: { id: string } }).authUser = { id: jwt.accountId };
+    return true;
+  }
+
+  // 3) Supabase oturum JWT'si (tarayıcı)
   const user = await getUserFromRequest(req);
   if (user) {
     (req as unknown as { authUser?: typeof user }).authUser = user;
@@ -180,13 +203,14 @@ export function createApp(
   app.use("/api", async (req, res, next) => {
     if (!info.authRequired) return next();
 
-    // Herkese acik rotalar: portal, health, meta, auth
+    // Herkese acik rotalar: portal, health, meta, auth, hooks, oauth(register/token/client)
     const isPublic =
       req.path.startsWith("/portal") ||
       req.path === "/health" ||
       req.path === "/meta" ||
       req.path.startsWith("/auth") ||
-      req.path.startsWith("/hooks");
+      req.path.startsWith("/hooks") ||
+      req.path.startsWith("/oauth");
 
     if (isPublic) return next();
 
@@ -755,12 +779,12 @@ export function createApp(
     })
   );
 
-  // ---- MCP Protected Resource Metadata (RFC 9728) — keşif protokolü uyumu ----
+  // ---- OAuth 2.1 Protected Resource Metadata — keşif protokolü uyumu ----
   app.get("/.well-known/oauth-protected-resource", (req, res) => {
     res.json({
       resource: `${req.protocol}://${req.get("host")}/mcp`,
-      authorization_servers: [],
-      scopes_supported: ["relay:read", "relay:write"],
+      authorization_servers: [process.env.RELAY_PUBLIC_ORIGIN ?? `${req.protocol}://${req.get("host")}`],
+      scopes_supported: ["relay:use"],
       bearer_methods_supported: ["header"],
       resource_documentation: "https://relay-mcp.com/#/guide",
     });
@@ -787,6 +811,140 @@ export function createApp(
     })
   );
 
+  // ---- OAuth 2.1 authorization server (Faz B) ----
+  const oauth = makeOauthBackend(store instanceof PgStore ? store.sqlHandle : null);
+
+  app.get("/.well-known/oauth-authorization-server", (_req, res) => {
+    res.json(oauthServerMetadata());
+  });
+  app.get("/.well-known/jwks.json", (_req, res) => res.json(jwksDocument()));
+
+  // DCR: herkese açık, redirect_uri kısıtlı (https veya localhost loopback)
+  app.post(
+    "/api/oauth/register",
+    express.urlencoded({ extended: false }),
+    asyncRoute(async (req, res) => {
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
+      if (tooManyAttempts(`dcr:${ip}`, 20, 60 * 60_000)) throw new StoreError("Cok fazla istek", 429);
+      const body = typeof req.body === "object" && req.body ? req.body : {};
+      const name = String(body.client_name ?? "").trim().slice(0, 80);
+      let uris: string[] = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String) : [];
+      if (!name || uris.length === 0 || uris.some((u) => !validRedirectUri(u))) {
+        throw new StoreError("client_name ve gecerli redirect_uris zorunlu (https veya localhost)", 400);
+      }
+      uris = [...new Set(uris)].slice(0, 10);
+      res.status(201).json({
+        ...(await oauth.registerClient(name, uris)),
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        scope: SCOPE,
+      });
+    })
+  );
+
+  // Consent ekranının client adını göstermesi için (public, yalnızca ad)
+  app.get("/api/oauth/client", asyncRoute(async (req, res) => {
+    const c = await oauth.getClient(String(req.query.client_id ?? ""));
+    res.json({ client_name: c?.client_name ?? null });
+  }));
+
+  // Onay → tek kullanımlık code üret ve redirect hazırla. Onaylayıcı: tarayıcı oturumu
+  // VEYA hesaba bağlı PAT (programatik onay / E2E).
+  app.post(
+    "/api/oauth/authorize/approve",
+    asyncRoute(async (req, res) => {
+      const authed = await verifyAuth(req, store);
+      if (!authed) throw new StoreError("Giris gerekli", 401);
+      const r = (req as unknown as {
+        authUser?: { id: string };
+        relayActor?: { kind: string; keyId?: string; ownerId?: string };
+      });
+      // Supabase kullanıcısı veya PAT sahibi; sahipsiz yerel PAT için sözde-hesap
+      const accountId =
+        r.authUser?.id ?? r.relayActor?.ownerId ?? (r.relayActor?.kind === "pat" ? `pat:${r.relayActor.keyId}` : undefined);
+      if (!accountId) throw new StoreError("Hesap kimligi cozulemedi", 401);
+      const { client_id, redirect_uri, code_challenge, state } = req.body ?? {};
+      const client = await oauth.getClient(String(client_id ?? ""));
+      if (!client) throw new StoreError("Bilinmeyen client", 400);
+      const uri = String(redirect_uri ?? "");
+      if (!client.redirect_uris.includes(uri)) throw new StoreError("redirect_uri eslesmiyor", 400);
+      const challenge = String(code_challenge ?? "");
+      if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) throw new StoreError("Gecersiz code_challenge (S256)", 400);
+      const code = await oauth.createCode({
+        client_id: client.client_id,
+        account_id: accountId,
+        redirect_uri: uri,
+        code_challenge: challenge,
+      });
+      const joiner = uri.includes("?") ? "&" : "?";
+      const target = `${uri}${joiner}code=${encodeURIComponent(code)}${state ? `&state=${encodeURIComponent(String(state))}` : ""}`;
+      res.json({ redirect: target });
+    })
+  );
+
+  // Token endpoint — urlencoded form bekler
+  app.post(
+    "/api/oauth/token",
+    express.urlencoded({ extended: false }),
+    asyncRoute(async (req, res) => {
+      const b = (typeof req.body === "object" && req.body) ?? {};
+      const grantType = String(b.grant_type ?? "");
+      try {
+        if (grantType === "authorization_code") {
+          const taken = await oauth.takeCode(String(b.code ?? ""), String(b.client_id ?? ""));
+          if (!taken) return res.status(400).json({ error: "invalid_grant" });
+          if (taken.expired)
+            return res.status(400).json({ error: "invalid_grant", error_description: "code expired" });
+          if (String(b.redirect_uri ?? "") !== taken.redirect_uri)
+            return res.status(400).json({ error: "invalid_grant", error_description: "redirect mismatch" });
+          if (!b.code_verifier || s256(String(b.code_verifier)) !== taken.code_challenge)
+            return res.status(400).json({ error: "invalid_grant", error_description: "pkce mismatch" });
+          const { access, expiresIn } = issueAccessToken(taken.account_id);
+          const rt = await oauth.issueRefresh(taken.account_id, taken.client_id);
+          return res.json({
+            access_token: access,
+            token_type: "Bearer",
+            expires_in: expiresIn,
+            refresh_token: rt.refresh,
+            scope: SCOPE,
+          });
+        }
+        if (grantType === "refresh_token") {
+          const rot = await oauth.rotateRefresh(String(b.refresh_token ?? ""), String(b.client_id ?? ""));
+          const { access, expiresIn } = issueAccessToken(rot.accountId);
+          return res.json({
+            access_token: access,
+            token_type: "Bearer",
+            expires_in: expiresIn,
+            refresh_token: rot.refresh,
+            scope: SCOPE,
+          });
+        }
+        return res.status(400).json({ error: "unsupported_grant_type" });
+      } catch (e) {
+        return res
+          .status(400)
+          .json({ error: e instanceof Error && e.message === "invalid_grant" ? "invalid_grant" : "server_error" });
+      }
+    })
+  );
+
+  // Bağlı uygulamalar (oturum veya PAT şartlı)
+  app.get("/api/auth/connections", asyncRoute(async (req, res) => {
+    const authed = await verifyAuth(req, store);
+    const user = authed ? actorOf(req) : null;
+    if (!user) throw new StoreError("Oturum yok", 401);
+    res.json(await oauth.listConnections(user));
+  }));
+
+  app.delete("/api/auth/connections/:clientId", asyncRoute(async (req, res) => {
+    const authed = await verifyAuth(req, store);
+    const user = authed ? actorOf(req) : null;
+    if (!user) throw new StoreError("Oturum yok", 401);
+    res.json({ revoked: await oauth.revokeClientTokens(user, idOf2(req, "clientId")) });
+  }));
+
   // ---- stateless MCP over HTTP ----
   app.post(
     "/mcp",
@@ -800,13 +958,16 @@ export function createApp(
         req.body?.method === "ping" ||
         (req.body?.method === "tools/call" && (toolName === "auth_login" || toolName === "auth_poll"));
 
+      // Bearer varsa kimliği her zaman çözmeye çalış (lokal modda da bağlamsız kalmasın)
+      let authed = false;
+      if (req.headers.authorization) authed = await verifyAuth(req, store);
+
       if (info.authRequired && !isDiscovery) {
         const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? "?";
         if (tooManyAttempts(`mcp:${ip}`, 240, 60_000)) {
           res.status(429).json({ error: "Cok fazla istek" });
           return;
         }
-        const authed = await verifyAuth(req, store);
         if (!authed) {
           // RFC 6750/9728 challenge basliklari uyumlu istemciler icin;
           // mesaj metni desteklemeyen IDE/ajanlara kurulum rehberi tasir.
