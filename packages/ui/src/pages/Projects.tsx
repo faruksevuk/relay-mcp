@@ -186,7 +186,7 @@ export function Projects() {
                     }}
                     title="Proje hafızasını incele / IDE'de aç"
                   >
-                    <IconSparkle size={11} /> 🧠 Proje Hafızası
+                    <IconSparkle size={11} /> Proje Hafızası
                   </button>
                 </div>
                 {p.description && <p style={{ color: "var(--ink-2)", fontSize: 13, marginTop: 6 }}>{p.description}</p>}
@@ -199,7 +199,7 @@ export function Projects() {
                 </div>
                 <div className="row" style={{ marginTop: 12 }}>
                   <a className="btn primary sm" href={`#/board/${p.id}`}>{t("projects.openBoard")}</a>
-                  <button className="btn ghost sm" title="Proje Hafızası (.relay/memory)" onClick={() => setKbProject(p)}>🧠 {t("projects.memory")}</button>
+                  <button className="btn ghost sm" title="Proje Hafızası (.relay/memory)" onClick={() => setKbProject(p)}>{t("projects.memory")}</button>
                   <button className="btn ghost sm" onClick={() => setPortalProject(p)}>{t("projects.portal")}</button>
                   <span className="spacer" />
                   <button className="icon-btn" aria-label="Düzenle" onClick={() => setEditing(p)}><IconPencil size={14} /></button>

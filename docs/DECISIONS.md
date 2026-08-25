@@ -337,7 +337,7 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 
 **Karar:**
 1. **Local-First & Zero-Knowledge Mimarisi:** Proje hafızası (`overview`, `stack`, `structure`, `screens`, `flows`, `conventions`, `glossary`) merkezi DB'de tutulmaz; doğrudan ilgili projenin yerel Git reposundaki `<repoPath>/.relay/memory/*.md` dosyalarında barınır.
-2. **`kb` → `relay-project-memory` İsimlendirme Evrimi:** "KB" kısaltması yerine modern ve anlaşılır **"🧠 Proje Hafızası (Project Memory)"** terimine geçildi; `.relay/kb` geriye dönük uyumlu olarak desteklenmeye devam eder.
+2. **`kb` → `relay-project-memory` İsimlendirme Evrimi:** "KB" kısaltması yerine modern ve anlaşılır **"Proje Hafızası (Project Memory)"** terimine geçildi; `.relay/kb` geriye dönük uyumlu olarak desteklenmeye devam eder.
 3. **Web Panosu IDE Entegrasyonu (`KbModal` / `MemoryModal`):** Proje hafızası modalı güncellendi:
    - 🔒 Sıfır-bilgi gizlilik garantisi ve açıklaması sunuldu.
    - Yerel dosya yoluna tek tıkla kopyalama ve **"🚀 Cursor'da Aç"** (`cursor://file/.../.relay/memory`) / **"VS Code'da Aç"** derin bağlantıları eklendi.
