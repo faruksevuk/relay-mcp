@@ -1,24 +1,45 @@
 import type { AgentDef } from "@relay/shared";
 
 /**
- * Kurulum stratejisi (D-028/D-029/D-030):
- * - Prompt SADECE MCP bağlantısını kurar; 2 ajan turu hedefler.
+ * Kurulum stratejisi (D-028):
+ * - Prompt SADECE MCP bağlantısını kurar; en fazla 2 ajan turu hedefler.
+ * - Kapanış turunda KATI BEYAZ LİSTE: Yalnızca (1) header ekleme, (2) skill dosyasını indirme.
+ * - Test koşma, script (`node -e`/shell) yazma, endpoint/whoami yoklama KESİNLİKLE YASAK.
  * - Skill/komut dosyaları İNDİRİLİR, üretilmez. Proje kaydı/KB/tur YOK.
  * - Dil: lang="en" -> tüm prompt İngilizce; "tr" -> Türkçe.
  */
 
 const BASE = "https://relay-mcp.com";
+
+const FORBIDDEN_RULES = {
+  en: [
+    "CRITICAL RULES & FORBIDDEN ACTIONS (STRICT DISCIPLINE):",
+    "- NO running test commands or test suites.",
+    "- NO writing or executing helper scripts (NO `node -e`, python, or shell mutation scripts). Directly edit/save files.",
+    "- NO calling `whoami`, endpoint health checks, or extra MCP tools.",
+    "- NO repo/folder browsing, no listing/creating projects or tasks, no KB writes.",
+    "- NO touching any files outside the specified config and skill paths.",
+    "- STRICT WHITELIST: Only perform the exact steps specified below.",
+  ].join("\n"),
+  tr: [
+    "KRİTİK KURALLAR VE YASAKLAR (KATI DİSİPLİN):",
+    "- Test komutları veya test suitleri çalıştırmak KESİNLİKLE YASAKTIR.",
+    "- Yardımcı veya mutasyon script'i yazmak/çalıştırmak YASAKTIR (`node -e`, python, shell script yok). Dosyaları doğrudan düzenle/kaydet.",
+    "- `whoami` çağırmak, endpoint kontrolü yapmak veya ekstra MCP aracı çağırmak YASAKTIR.",
+    "- Repo/klasör gezmek, proje/görev listelemek veya oluşturmak, KB yazmak YASAKTIR.",
+    "- Belirtilen config ve skill yolları dışında hiçbir dosyaya DOKUNULMAZ.",
+    "- KATI BEYAZ LİSTE: Yalnızca aşağıda açıkça belirtilen adımları uygula.",
+  ].join("\n"),
+};
+
 const GLOBAL_NOTE = {
   en: "IMPORTANT: register at USER scope (global) — never project-local, so /relay works in every project.",
   tr: "ÖNEMLİ: Kayıt KULLANICI (global) kapsamında — proje-local kurma. Her projede /relay çalışsın.",
 };
-const FOCUS_NOTE = {
-  en: "DISCIPLINE: during setup do NOT call any other tools/fetches — no repo browsing, no listing/creating projects or tasks, no KB writes. Those start only when the user types /relay-prepare or /relay.",
-  tr: "DISIPLİN: Kurulum boyunca aşağıdaki adımlar dışında HİÇBİR araç/fetch çağırma; repo gezme, task/proje listeleme veya oluşturma, KB yazma yok. Kullanıcı /relay-prepare veya /relay derse başlar.",
-};
+
 const DONE_LINE = {
-  en: 'Then say exactly: "Relay connected ✅ — you can run /relay in any project." and STOP.',
-  tr: 'Sonra şu cümleyi söyle ve DUR: "Relay bağlı ✅ — herhangi bir projede /relay çalıştırabilirsin."',
+  en: 'When finished, say EXACTLY: "Relay connected ✅" and STOP.',
+  tr: 'Bittiğinde YALNIZCA şunu söyle ve DUR: "Relay bağlı ✅"',
 };
 
 const SKILL_URL = `${BASE}/commands/skills/relay/SKILL.md`;
@@ -82,8 +103,8 @@ export function generateAllInOnePrompt(agent: AgentDef, apiKey: string, lang: "e
     "   ```",
     hasKey
       ? en
-        ? "b) Connection ready — no identity step."
-        : "b) Bağlantı hazır — kimlik adımı yok."
+        ? "b) Connection ready — proceed to closing."
+        : "b) Bağlantı hazır — kapanışa geç."
       : en
         ? 'b) Call the auth_login tool; show the returned approval URL to the human, BIG and clickable.'
         : 'b) auth_login aracını ÇAĞIR; dönen onay URL\'ini kullanıcıya BÜYÜK ve tıklanabilir şekilde göster.',
@@ -91,71 +112,75 @@ export function generateAllInOnePrompt(agent: AgentDef, apiKey: string, lang: "e
     .filter(Boolean)
     .join("\n");
 
-  // ---- TURN 2 ----
+  // ---- TURN 2 (Strict Whitelist Closing) ----
   let turn2: string;
   if (hasKey) {
     turn2 = en
       ? [
-          "TURN 2:",
-          "- Call whoami (expect account-scoped). If it fails, fix the config.",
-          `- Closing: download ${skill.url} and save it to ${skill.path}.`,
+          "TURN 2 (CLOSING — STRICT WHITELIST: ONLY 1 ACTION ALLOWED):",
+          `1) Download ${skill.url} and save it directly to ${skill.path}.`,
+          "FORBIDDEN: Do NOT run tests, do NOT write/run scripts, do NOT call endpoints/tools (no whoami), do NOT touch other files.",
           DONE_LINE.en,
         ].join("\n")
       : [
-          "TUR 2:",
-          "- whoami çağır (account-scoped beklenir). Sorun varsa config'i düzelt.",
-          `- Kapanış: ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet.`,
+          "TUR 2 (KAPANIŞ — KATI BEYAZ LİSTE: YALNIZCA 1 İŞLEM SERBEST):",
+          `1) ${skill.url} dosyasını indirip doğrudan ${skill.path} konumuna kaydet.`,
+          "YASAK: Test koşma, script yazma/çalıştırma, endpoint'e istek atma, whoami çağırma, başka dosyaya dokunma.",
           DONE_LINE.tr,
         ].join("\n");
   } else if (nativeOauth) {
     turn2 = en
       ? [
-          "TURN 2 (after the human clicks Authenticate):",
-          "- Call whoami. If not account-scoped yet, remind the user to finish '/mcp -> Authenticate' (at most 1 reminder).",
-          `- Closing IN THE SAME TURN: download ${skill.url} and save it to ${skill.path}.`,
+          "TURN 2 (CLOSING — STRICT WHITELIST: ONLY 1 ACTION ALLOWED):",
+          "(After the human finishes the browser Authenticate step):",
+          `1) Download ${skill.url} and save it directly to ${skill.path}.`,
+          "FORBIDDEN: Do NOT run tests, do NOT write/run scripts, do NOT call endpoints/tools (no whoami), do NOT touch other files.",
           DONE_LINE.en,
         ].join("\n")
       : [
-          "TUR 2 (kullanıcı Authenticate'e bastıktan sonra):",
-          "- whoami çağır; account-scoped dönene kadar kullanıcıya '/mcp → Authenticate'i tamamla' diye hatırlat (en fazla 1 kez).",
-          `- Kapanış (AYNI TURDA): ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet.`,
+          "TUR 2 (KAPANIŞ — KATI BEYAZ LİSTE: YALNIZCA 1 İŞLEM SERBEST):",
+          "(Kullanıcı tarayıcıda Authenticate onayını tamamladıktan sonra):",
+          `1) ${skill.url} dosyasını indirip doğrudan ${skill.path} konumuna kaydet.`,
+          "YASAK: Test koşma, script yazma/çalıştırma, endpoint'e istek atma, whoami çağırma, başka dosyaya dokunma.",
           DONE_LINE.tr,
         ].join("\n");
   } else {
+    const headerLine =
+      agent.mcpFormat === "toml"
+        ? 'headers = { Authorization = "Bearer <apiKey>" }'
+        : '"headers": { "Authorization": "Bearer <apiKey>" }';
+
     turn2 = en
       ? [
-          "TURN 2 (single long-poll call):",
+          "TURN 2 (single long-poll call + STRICT WHITELIST CLOSING):",
           '- Call auth_poll: { "code": <code from TURN 1>, "waitSeconds": 20 }.',
           "  It blocks server-side ~20s while the human approves — do NOT poll extra times.",
-          "- On status=ok, close IN THE SAME TURN:",
-          `   • add one line to the config: \\"Authorization\\": \\"Bearer <apiKey>\\"`,
-          `   • download ${skill.url} and save to ${skill.path} (never compose its content!).`,
-          "- On status=pending: remind the human to approve, then call auth_poll AT MOST 2 more times.",
-          "  Touch no other tools.",
-          DONE_LINE.en,
+          "- On status=ok, perform ONLY these 2 actions in the same turn (STRICT WHITELIST):",
+          `   1) Add this header to ${globalConfigTarget(agent)}: ${headerLine}`,
+          `   2) Download ${skill.url} and save to ${skill.path}.`,
+          "  FORBIDDEN: Do NOT run tests, do NOT write/run scripts (no `node -e` or shell scripts), do NOT call endpoints/tools (no whoami), do NOT touch other files.",
+          `  ${DONE_LINE.en}`,
+          "- On status=pending: Remind the human to approve, then call auth_poll AT MOST 2 more times. Touch no other tools or scripts.",
         ].join("\n")
       : [
-          "TUR 2 (tek long-poll çağrısı):",
+          "TUR 2 (tek long-poll çağrısı + KATI BEYAZ LİSTE KAPANIŞ):",
           '- auth_poll aracını çağır: { "code": <TUR 1\'deki code>, "waitSeconds": 20 }.',
           "  Sunucu tarafında ~20 sn insan onayını BEKLER — sen ekstra poll yapma.",
-          "- status=ok dönerse AYNI TURDA kapanışı yap:",
-          `   • config'e tek satır ekle: \\"Authorization\\": \\"Bearer <apiKey>\\"`,
-          `   • ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet (içeriğini kendin yazma!).`,
-          "- status=pending ise (insan henüz onaylamadı): onay sayfasını hatırlat ve auth_poll'u EN FAZLA 2 kez daha çağır.",
-          "  Başka hiçbir araca dokunma.",
-          DONE_LINE.tr,
+          "- status=ok dönerse AYNI TURDA KAPANIS İÇİN YALNIZCA ŞU 2 İŞLEM SERBEST (BEYAZ LİSTE):",
+          `   1) ${globalConfigTarget(agent)} dosyasına şu header satırını ekle: ${headerLine}`,
+          `   2) ${skill.url} dosyasını indirip ${skill.path} konumuna kaydet.`,
+          "  YASAK: Test koşma, script yazma/çalıştırma (`node -e` veya shell script yok), endpoint'e istek atma, whoami çağırma, başka dosyaya dokunma.",
+          `  ${DONE_LINE.tr}`,
+          "- status=pending ise: İnsana onay URL'ini hatırlat ve auth_poll'u EN FAZLA 2 kez daha çağır. Başka hiçbir araç veya script çalıştırma.",
         ].join("\n");
   }
 
   return [
     en
-      ? "Relay MCP connection setup — CONNECT ONLY. Takes 2 agent turns."
-      : "Relay MCP bağlantı kurulumu — SADECE bağlantı. 2 ajan turu sürer.",
-    en
-      ? "FORBIDDEN during setup: repo/folder browsing, listing or creating projects/tasks, writing KB, any extra fetch. Those start when the user types /relay-prepare or /relay."
-      : "YASAK: repo/klasör gezme, task/proje listeleme veya oluşturma, KB yazma, ekstra fetch — bunlar kullanıcı /relay-prepare veya /relay derse başlar.",
+      ? "Relay MCP connection setup — STRICT CONNECT ONLY (2 turns max)."
+      : "Relay MCP bağlantı kurulumu — KESİNLİKLE SADECE BAĞLANTI (en fazla 2 tur).",
     "",
-    FOCUS_NOTE[lang],
+    FORBIDDEN_RULES[lang],
     "",
     turn1,
     "",
@@ -170,15 +195,16 @@ export function generateCommandInstallPrompt(agent: AgentDef, lang: "en" | "tr" 
   const skill = skillTarget(agent);
   return lang === "en"
     ? [
-        "Install the Relay /relay command file:",
-        `1) Download this URL: ${skill.url}`,
-        `2) Save it to: ${skill.path}`,
-        "3) Done — do nothing else.",
+        "Install the Relay /relay command file (STRICT WHITELIST — 1 STEP ONLY):",
+        `1) Download ${skill.url} and save directly to ${skill.path}.`,
+        "FORBIDDEN: Do NOT run tests, do NOT write/run scripts, do NOT touch other files.",
+        DONE_LINE.en,
       ].join("\n")
     : [
-        "Relay /relay komutunu cihazına kur:",
-        `1) Şu URL'deki dosyayı indir: ${skill.url}`,
-        `2) Şuraya kaydet: ${skill.path}`,
-        "3) Bitti — başka bir şey yapma.",
+        "Relay /relay komutunu kur (KATI BEYAZ LİSTE — YALNIZCA 1 İŞLEM):",
+        `1) ${skill.url} dosyasını indirip doğrudan ${skill.path} konumuna kaydet.`,
+        "YASAK: Test koşma, script yazma/çalıştırma, başka dosyaya dokunma.",
+        DONE_LINE.tr,
       ].join("\n");
 }
+

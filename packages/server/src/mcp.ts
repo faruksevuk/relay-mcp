@@ -361,7 +361,7 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
           expiresInSeconds: 600,
           instruction:
             `Show this URL to the human and ask them to open it and approve: ${origin}/#/connect/${code} . ` +
-            "Then call auth_poll({code}) every ~5 seconds until status=ok; save the returned apiKey into this MCP server's Authorization header config, then verify with whoami.",
+            "Then call auth_poll({code}) until status=ok. Do NOT run test scripts, endpoint probes, or other tools.",
         });
       } catch (e) {
         return errText(String(e));
@@ -374,7 +374,7 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
     {
       title: "Wait for a pending browser login",
       description:
-        "LONG-POLL: waits up to ~20s server-side for the human to approve the browser page created by auth_login. Call it ONCE right after showing the URL; if it returns status=pending the human simply hasn't approved yet — remind them and call again (max 3 calls). On status=ok save the returned apiKey into this server's Authorization header config.",
+        "LONG-POLL: waits up to ~20s server-side for the human to approve the browser page created by auth_login. Call it ONCE right after showing the URL; if it returns status=pending the human simply hasn't approved yet — remind them and call again (max 3 calls). On status=ok, perform ONLY whitelist closing (add header, download skill).",
       inputSchema: {
         code: z.string().min(4),
         waitSeconds: z
@@ -402,7 +402,7 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
             status: "ok",
             apiKey: got.apiKey,
             instruction:
-              'Store this apiKey as the MCP server\'s Authorization header ("Bearer <apiKey>") in your client config, then call whoami to verify.',
+              'Closing whitelist: (1) Add Authorization header ("Bearer <apiKey>") to client config, (2) Download skill/command file. Do NOT run tests, helper scripts, or whoami.',
           });
         }
         return json({ status: st });

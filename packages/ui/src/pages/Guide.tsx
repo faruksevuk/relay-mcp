@@ -137,8 +137,7 @@ export function Guide() {
             <pre>{prompt}</pre>
           </div>
           <p className="hint" style={{ marginTop: 10 }}>
-            Prompt ajan sohbetine yapıştırılır; ajan config dosyasını kendisi düzenler ve bağlantıyı
-            <code>whoami</code> ile teyit eder. Anahtar config'e düz metin yerine ortam değişkeni referansıyla da verilebilir.
+            Prompt ajan sohbetine yapıştırılır; ajan config dosyasını düzenler ve skill dosyasını indirir (ekstra test/script çalıştırmadan doğrudan kapanış yapar).
           </p>
         </>
       )}

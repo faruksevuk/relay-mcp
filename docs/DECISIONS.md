@@ -257,3 +257,16 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 2. **Ekler:** PgStore ek icerigini diskten degil `attachment_files` (bytea) tablosunda saklar (`0004_attachment_files.sql`) — serverless FS efemerliginden bagimsiz.
 3. **CORS/Origin:** ACAO yildizi kaldirildi; yalnizca `RELAY_CORS_ORIGINS` allowlist'i doluysa eslesen origin aciklanir. localhost'ta capraz-Origin istekleri 403 (DNS rebinding).
 4. **MCP protokol uyumu:** kimliksiz tool cagrisi artik RFC 6750/9728 uyumlu `401 + WWW-Authenticate` doner (mesaj metni kurulum rehberi tasimaya devam eder); `/.well-known/oauth-protected-resource` yayinda. Tam OAuth akisi PAT yeterli olmadiginda faz olarak degerlendirilecek — kullanici login'i icin YENI auth sistemi gereksiz (Supabase mevcut).
+
+---
+
+## D-028 — Kurulum Kapanış Turu Disiplini ve Katı Beyaz Liste (2026-08-25)
+
+**Bağlam:** Ajanlar kurulum kapanışında JSON/TOML yapılandırmasını düzenlerken güvenli olsun diye `node -e` scriptleri koşturuyor ve "whoami ile doğrula" yönergesi nedeniyle gereksiz test scriptleri, endpoint yoklamaları ve curl istekleri devreye giriyordu (11 gereksiz komuta varan gecikme).
+
+**Karar:** Kurulum kapanış turu kesin bir **katı beyaz liste** haline getirildi.
+1. Kapanışta YALNIZCA 2 işlem serbesttir: (a) config dosyasına Authorization header satırını ekle, (b) skill dosyasını indirip kaydet.
+2. Test komutları koşmak, `node -e`/python/shell scripti yazıp çalıştırmak, `whoami` veya endpoint yoklamak, başka dosyalara dokunmak KESİNLİKLE YASAKLANDI.
+3. Erken token ağırlığı prensibiyle yasaklar hem prompt'un en başında hem de kapanış talimatı öncesinde tekrarlandı.
+4. Bitiş cümlesi doğrudan `'Relay bağlı ✅'` olarak kilitlendi.
+
