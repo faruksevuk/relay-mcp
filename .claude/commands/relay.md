@@ -1,27 +1,29 @@
 # /relay — orkestrasyon turu
 
-Amaç: tüm projelerdeki işi baştan sona tüketmek (planla · uygula · bildir). Beyin sunucudadır; sen yalnızca araç talimatlarını uygularsın.
+Amaç: işi baştan sona tüketmek (planla · uygula · bildir). Beyin sunucudadır; sen yalnızca araç talimatlarını uygularsın.
 
 ## ARGÜMANLAR
 
 - `/relay this` veya `/relay <klasör yolu>`: O klasörü `add_project` ile Relay'e kaydet (ad = dizin adı), ardından aşağıdaki ONBOARDING adımlarıyla 7 dokümanlık hafızasını oluştur ve "proje hazır" diye bildir. Tur koşturma.
 - Argüman yoksa normal turu koştur.
 
-## ONBOARDING (yeni proje için)
+## 0) KAPSAM BELİRLE (her zaman ilk adım)
 
-1. Giriş dosyaları: package.json, README, ana config'ler.
-2. Dizin haritası: derinlik 3 (node_modules/dist/.git hariç), her önemli dosya için tek satır amaç.
-3. Route/ekran envanteri: route tanımlarını bul, route→amaç tablosu çıkar.
-4. kb_put sırasıyla: overview · stack · structure · screens · flows · conventions · glossary (Türkçe, yoğun, gerçek yollu).
-5. "Proje hazır — /relay ile feedback düşebilirsiniz." diye bitir.
+1. Çalışma dizinin (cwd) bağlamdır; onu tespit et.
+2. MCP aracı `list_projects`'i çağır.
+3. Karar:
+   - **cwd, kayıtlı bir projenin repoPath'iyle eşleşiyor** → turu O projeye sınırla: `next_action` çağrılarında `"projectId"` alanını bu projenin id'si ile doldur. Başka projelere dokunma.
+   - **cwd bir git reposu görünümlü ama kayıtlı değil** → kullanıcıya şu kısa mesajı ver ve DUR:
+     "Bu klasör (`<dizin-adı>`) Relay'e kayıtlı değil. Kaydetmek ve hafızasını oluşturmak için `/relay-prepare this` yazabilirsin; tüm projelerdeki işi tüketmek için argümansız `/relay` çalıştır."
+   - **cwd repo değil** (ev dizini vb.) → genel tur: tüm projeleri kapsa.
 
 ## 1) Keşif
 
-MCP aracı `overview`'ı çağır (argümansız). Tüm sayaçlar 0 ise "Yapılacak iş yok" diye kısa cevap ver ve dur.
+MCP aracı `overview`'ı çağır (kapsam varsa `{ "projectId": ... }` ile). Tüm sayaçlar 0 ise "Yapılacak iş yok" diye kısa cevap ver ve dur.
 
 ## 2) Proje başına worker — PARALEL
 
-İşi olan HER proje için ayrı bir worker oturumu başlat ve **hepsini paralel** koştur. İzolasyon kuralı: **her proje = 1 agent** (task başına agent açma — aynı projede çalışan ajanlar birbirinin yapısını bozar). Farklı projeler farklı repo/süreç olduğu için paralellik güvenlidir.
+İşi olan HER proje için ayrı bir worker oturumu başlat ve **hepsini paralel** koştur. İzolasyon kuralı: **her proje = 1 agent** (task başına agent açma). Farklı projeler farklı repo/süreç olduğu için paralellik güvenlidir.
 
 Worker başlatma — kullandığın araca göre (**çalışma dizini kesinlikle `repoPath` olmalı**):
 
@@ -37,7 +39,7 @@ Worker'ları arka planda başlat, tamamlananları topla; aynı projeye ikinci wo
 WORKER_PROMPT şablonu — `{{PROJE}}`, `{{PROJE_ID}}`, `{{REPO_PATH}}` alanlarını overview çıktısındaki karşılıklarıyla doldur:
 
 ```
-Sen Relay WORKER'ısın. YALNIZCA "{{PROJE}}" projesiyle ilgilen (repo: {{REPO_PATH}}, projectId: {{PROJE_ID}}).
+Sen Relay WORKER'sın. YALNIZCA "{{PROJE}}" projesiyle ilgilen (repo: {{REPO_PATH}}, projectId: {{PROJE_ID}}).
 
 İLK ADIM (varsa): {{REPO_PATH}}/.relay/kb/ altındaki overview.md, structure.md ve ilgili dokümanları Read ile oku — bağlam buradan gelir; codebase'i sıfırdan tarama.
 

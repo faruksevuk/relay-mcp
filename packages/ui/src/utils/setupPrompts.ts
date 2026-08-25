@@ -13,6 +13,7 @@ const GLOBAL_NOTE =
 
 const RELAY_RULE_MD = `\`\`\`markdown
 # /relay
+0. Kapsam: \`list_projects\` çağır. Çalışma dizini kayıtlı bir projenin repoPath'i ise turu o projeye sınırla (\`next_action\`'a \`projectId\` ver). Kayıtlı değilse: "Bu klasör Relay'e kayıtlı değil — /relay-prepare this ile ekleyebilirsin" de ve dur.
 1. \`overview\` çağır.
 2. \`next_action\` döngüsüyle işleri tüket: plan bekleyenleri planla (\`submit_plan\`),
    reddedilenleri revize et (\`supersedesPlanId\`), onaylıları uygula (\`claim_task\` → \`report_result\`).
