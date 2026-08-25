@@ -205,47 +205,37 @@ export function Landing() {
         <DemoBoard C={C} taskLabels={taskLabels} draftLabels={draftLabels} progLabels={progLabels} doneLabels={doneLabels} />
       </section>
 
-      {/* ---- ajan logoları ---- */}
-      <section style={{ margin: "64px 0 0", textAlign: "center" }}>
-        <p className="muted small" style={{ marginBottom: 14, fontWeight: 600 }}>{C.logosTitle}</p>
-        <div className="logo-bar" style={{ justifyContent: "center" }}>
-          {AGENT_REGISTRY.map((a) => (
-            <button
-              key={a.id}
-              className="agent-pill-badge"
-              onClick={() => {
-                setSelectedAgent(a.id);
-                document.getElementById("kurulum")?.scrollIntoView({ behavior: "smooth" });
-              }}
-            >
-              <AgentMark id={a.id} size={22} />
-              {a.name}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* ---- kurulum ---- */}
+      {/* ---- kurulum & ajan seçimi ---- */}
       <section id="kurulum" style={{ margin: "72px 0 0", scrollMarginTop: 80 }}>
-        <h2 style={{ fontSize: 22, fontWeight: 650, marginBottom: 4 }}>{C.setupTitle}</h2>
-        <p className="muted" style={{ marginBottom: 18, maxWidth: "62ch" }}>
-          {C.setupSub1} <code>/relay</code> {C.setupSub2}
-        </p>
-        <div className="agent-grid" style={{ maxWidth: 720 }}>
-          {AGENT_REGISTRY.map((a) => (
-            <button key={a.id} className={`agent-tile${selectedAgent === a.id ? " selected" : ""}`} onClick={() => setSelectedAgent(a.id)}>
-              <AgentMark id={a.id} size={36} />
-              <span className="agent-name">{a.name}</span>
-            </button>
-          ))}
+        <div style={{ textAlign: "center", marginBottom: 20 }}>
+          <h2 style={{ fontSize: 24, fontWeight: 700, marginBottom: 6 }}>{C.setupTitle}</h2>
+          <p className="muted" style={{ maxWidth: "64ch", margin: "0 auto 16px", fontSize: 14 }}>
+            {C.setupSub1} <code>/relay</code> {C.setupSub2}
+          </p>
+          <p className="muted small" style={{ marginBottom: 12, fontWeight: 600 }}>{C.logosTitle}</p>
+          <div className="logo-bar" style={{ justifyContent: "center", gap: 8 }}>
+            {AGENT_REGISTRY.map((a) => (
+              <button
+                key={a.id}
+                className={`agent-pill-badge${selectedAgent === a.id ? " active" : ""}`}
+                onClick={() => setSelectedAgent(a.id)}
+                title={`${a.name} kurulumunu göster`}
+              >
+                <AgentMark id={a.id} size={22} />
+                <span>{a.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="card" style={{ maxWidth: 720, marginTop: 14, padding: "14px 16px" }}>
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+
+        {/* Full-width Setup Box */}
+        <div className="card" style={{ width: "100%", padding: "16px 20px" }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
             <div>
-              <h4 style={{ margin: 0, fontSize: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>
                 {lang === "en" ? `Connect ${currentAgent.name}` : `${currentAgent.name} ile Bağlan`}
-              </h4>
-              <p className="hint" style={{ margin: "2px 0 0", fontSize: 12 }}>
+              </h3>
+              <p className="hint" style={{ margin: "3px 0 0", fontSize: 12.5 }}>
                 {lang === "en"
                   ? "Choose the fastest method for your workflow:"
                   : "Çalışma şeklinize göre en uygun yöntemi seçin:"}
@@ -279,18 +269,19 @@ export function Landing() {
             </div>
           </div>
 
-          <div style={{ background: "var(--bg-card-2)", padding: "10px 12px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" }}>
+          <div style={{ background: "var(--bg-card-2)", padding: "12px 14px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" }}>
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <span style={{ fontSize: 12.5, fontWeight: 650, color: "var(--ink)" }}>
-                {lang === "en" ? "⚡ Terminal CLI install:" : "⚡ Terminalden tek komutla kurulum:"}
+              <span style={{ fontSize: 13, fontWeight: 650, color: "var(--ink)" }}>
+                {lang === "en" ? "⚡ Terminal CLI install (Fastest):" : "⚡ Terminalden tek komutla kurulum (En Hızlı):"}
               </span>
               <CopyButton text={`npx relay connect ${currentAgent.id}`} />
             </div>
-            <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>{`npx relay connect ${currentAgent.id}`}</code>
+            <code style={{ fontSize: 13, wordBreak: "break-all" }}>{`npx relay connect ${currentAgent.id}`}</code>
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 14, maxWidth: 720 }}>
+        {/* Full-width Terminal prompts */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginTop: 16, width: "100%" }}>
           <div className="term">
             <TermBar label={`${currentAgent.name} — ${C.termSetupLabel}`} text={setupPrompt} />
             <pre>{setupPrompt}</pre>

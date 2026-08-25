@@ -56,8 +56,10 @@ export function Guide() {
   const [activeKey, setActiveKey] = useState(() => localStorage.getItem("relay_active_key") ?? "");
 
   useEffect(() => {
-    api.projects().then(setProjects).catch(() => {});
-  }, []);
+    if (session) {
+      api.projects().then(setProjects).catch(() => {});
+    }
+  }, [session]);
 
   const generateQuickKey = () => {
     api

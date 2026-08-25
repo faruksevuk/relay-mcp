@@ -874,6 +874,14 @@ details.sections summary:hover, details.result summary:hover { color: var(--ink-
 }
 .agent-pill-badge .agent-mark { width: 22px; height: 22px; }
 .agent-pill-badge:hover { border-color: color-mix(in oklab, var(--accent) 50%, var(--border)); transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.agent-pill-badge.active,
+.agent-pill-badge.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent), var(--shadow-sm);
+  transform: translateY(-1px);
+}
 
 /* terminal card */
 .term {

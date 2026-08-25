@@ -90,9 +90,13 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     if (refreshed) {
       res = await fetch(url, build());
     } else {
-      // yenilenemiyorsa oturumu temizle ve login'e yonlendir (portal haric)
+      // yenilenemiyorsa oturumu temizle ve yalnizca korunan sayfalardaysa login'e yonlendir
       clearSession();
-      if (!window.location.hash.startsWith("#/portal")) window.location.hash = "login";
+      const current = window.location.hash.replace(/^#\/?/, "").split("/")[0] ?? "";
+      const protectedViews = ["projects", "board", "schedule", "settings"];
+      if (protectedViews.includes(current)) {
+        window.location.hash = `login?next=${encodeURIComponent(current)}`;
+      }
       throw new Error("Oturum süresi doldu, lütfen tekrar giriş yapın");
     }
   }
