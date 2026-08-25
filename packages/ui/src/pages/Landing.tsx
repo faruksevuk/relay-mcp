@@ -4,12 +4,16 @@ import { navigate } from "../router";
 import { getSession } from "../session";
 import { CopyButton } from "../components/Modal";
 import { toast } from "../components/Toast";
-import { generateAllInOnePrompt } from "../utils/setupPrompts";
+import {
+  generateAllInOnePrompt,
+  getAgentDeepLink,
+  downloadAgentConfigFile,
+} from "../utils/setupPrompts";
 import { useT } from "../i18n";
 import { AgentMark } from "../components/BrandMarks";
 import {
   IconInbox, IconSparkle, IconCheckCircle, IconRocket, IconBolt, IconArrowRight,
-  IconCheck, IconExternal, IconFolder,
+  IconCheck, IconExternal, IconFolder, IconDownload,
 } from "../components/icons";
 
 const TR = {
@@ -235,16 +239,58 @@ export function Landing() {
             </button>
           ))}
         </div>
-        <div className="card" style={{ maxWidth: 720, marginTop: 14, padding: "12px 14px" }}>
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 650 }}>
-              {lang === "en" ? "Terminal CLI install:" : "Terminalden tek komutla kurulum:"}
-            </span>
-            <CopyButton text={`npx relay connect ${currentAgent.id}`} />
+        <div className="card" style={{ maxWidth: 720, marginTop: 14, padding: "14px 16px" }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+            <div>
+              <h4 style={{ margin: 0, fontSize: 14 }}>
+                {lang === "en" ? `Connect ${currentAgent.name}` : `${currentAgent.name} ile Bağlan`}
+              </h4>
+              <p className="hint" style={{ margin: "2px 0 0", fontSize: 12 }}>
+                {lang === "en"
+                  ? "Choose the fastest method for your workflow:"
+                  : "Çalışma şeklinize göre en uygun yöntemi seçin:"}
+              </p>
+            </div>
+            <div className="row" style={{ gap: 8, alignItems: "center" }}>
+              {getAgentDeepLink(currentAgent, localStorage.getItem("relay_active_key") ?? "") && (
+                <a
+                  href={getAgentDeepLink(currentAgent, localStorage.getItem("relay_active_key") ?? "")!.url}
+                  className="btn primary"
+                  style={{ textDecoration: "none" }}
+                  title={`${getAgentDeepLink(currentAgent, localStorage.getItem("relay_active_key") ?? "")!.appName} uygulamasında doğrudan aç ve onayla`}
+                >
+                  <IconSparkle size={14} />
+                  <span>
+                    {lang === "en"
+                      ? `Open in ${getAgentDeepLink(currentAgent, localStorage.getItem("relay_active_key") ?? "")!.appName}`
+                      : getAgentDeepLink(currentAgent, localStorage.getItem("relay_active_key") ?? "")!.label}
+                  </span>
+                </a>
+              )}
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => downloadAgentConfigFile(currentAgent, localStorage.getItem("relay_active_key") ?? "")}
+                title={lang === "en" ? "Download configuration file" : "Konfigürasyon dosyasını indir"}
+              >
+                <IconDownload size={14} />
+                <span>{currentAgent.mcpFormat === "toml" ? "config.toml İndir" : "mcp.json İndir"}</span>
+              </button>
+            </div>
           </div>
-          <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>{`npx relay connect ${currentAgent.id}`}</code>
+
+          <div style={{ background: "var(--bg-card-2)", padding: "10px 12px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 650, color: "var(--ink)" }}>
+                {lang === "en" ? "⚡ Terminal CLI install:" : "⚡ Terminalden tek komutla kurulum:"}
+              </span>
+              <CopyButton text={`npx relay connect ${currentAgent.id}`} />
+            </div>
+            <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>{`npx relay connect ${currentAgent.id}`}</code>
+          </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 14 }}>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 14, maxWidth: 720 }}>
           <div className="term">
             <TermBar label={`${currentAgent.name} — ${C.termSetupLabel}`} text={setupPrompt} />
             <pre>{setupPrompt}</pre>

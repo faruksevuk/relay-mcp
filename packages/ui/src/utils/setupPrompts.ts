@@ -56,19 +56,73 @@ function skillTarget(agent: AgentDef): { url: string; path: string } {
   }
 }
 
-function configBlock(agent: AgentDef, apiKey: string): string {
+export function getAgentConfigContent(agent: AgentDef, apiKey: string, baseUrl?: string): string {
+  const origin = baseUrl || (typeof window !== "undefined" ? window.location.origin : BASE);
   const hasKey = !!apiKey && apiKey.startsWith("rk_");
-  const server: Record<string, unknown> = { url: `${BASE}/mcp` };
+  const server: Record<string, unknown> = { url: `${origin}/mcp` };
   if (hasKey) server.headers = { Authorization: `Bearer ${apiKey}` };
 
   if (agent.id === "codex") {
-    return `[mcp_servers.relay]\nurl = "${BASE}/mcp"\n${hasKey ? `headers = { Authorization = "Bearer ${apiKey}" }\n` : ""}`;
+    return `[mcp_servers.relay]\nurl = "${origin}/mcp"\n${hasKey ? `headers = { Authorization = "Bearer ${apiKey}" }\n` : ""}`;
   }
   const payload =
     agent.id === "opencode"
       ? { $schema: "https://opencode.ai/config.json", mcp: { relay: { type: "remote", ...server } } }
       : { mcpServers: { relay: server } };
   return JSON.stringify(payload, null, 2);
+}
+
+export function getAgentDeepLink(
+  agent: AgentDef,
+  apiKey: string,
+  baseUrl?: string
+): { url: string; label: string; appName: string } | null {
+  const origin = baseUrl || (typeof window !== "undefined" ? window.location.origin : BASE);
+  const hasKey = !!apiKey && apiKey.startsWith("rk_");
+
+  const serverConfig: Record<string, unknown> = { url: `${origin}/mcp` };
+  if (hasKey) serverConfig.headers = { Authorization: `Bearer ${apiKey}` };
+
+  if (agent.id === "cursor") {
+    const rawJson = JSON.stringify(serverConfig);
+    const b64 = typeof btoa !== "undefined" ? btoa(rawJson) : Buffer.from(rawJson).toString("base64");
+    return {
+      url: `cursor://anysphere.cursor-deeplink/mcp/install?name=relay&config=${b64}`,
+      label: "Cursor'a Tek Tıkla Ekle",
+      appName: "Cursor",
+    };
+  }
+
+  if (agent.id === "windsurf") {
+    const rawJson = JSON.stringify(serverConfig);
+    const b64 = typeof btoa !== "undefined" ? btoa(rawJson) : Buffer.from(rawJson).toString("base64");
+    return {
+      url: `windsurf://mcp/install?name=relay&config=${b64}`,
+      label: "Windsurf'e Tek Tıkla Ekle",
+      appName: "Windsurf",
+    };
+  }
+
+  return null;
+}
+
+export function downloadAgentConfigFile(agent: AgentDef, apiKey: string, baseUrl?: string): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const content = getAgentConfigContent(agent, apiKey, baseUrl);
+  const filename = agent.mcpFormat === "toml" ? "config.toml" : "mcp.json";
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function configBlock(agent: AgentDef, apiKey: string): string {
+  return getAgentConfigContent(agent, apiKey);
 }
 
 function globalConfigTarget(agent: AgentDef): string {

@@ -5,13 +5,17 @@ import { getSession } from "../session";
 import { navigate } from "../router";
 import { api } from "../api";
 import type { Project } from "@relay/shared";
-import { generateAllInOnePrompt } from "../utils/setupPrompts";
+import {
+  generateAllInOnePrompt,
+  getAgentDeepLink,
+  downloadAgentConfigFile,
+} from "../utils/setupPrompts";
 import { toast } from "../components/Toast";
 import { AgentMark } from "../components/BrandMarks";
 import { useT } from "../i18n";
 import {
   IconBolt, IconInbox, IconSparkle, IconCheckCircle, IconRocket,
-  IconKey, IconFolder, IconGear,
+  IconKey, IconFolder, IconGear, IconDownload,
 } from "../components/icons";
 
 const COMMANDS = [
@@ -129,43 +133,92 @@ export function Guide() {
             ))}
           </div>
           <div style={{ marginTop: 18 }}>
-            <div className="card" style={{ marginBottom: 12, padding: "12px 14px" }}>
-              <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 650 }}>
-                  {L ? "Option 1: One-line CLI install (Fastest)" : "1. Seçenek: Tek satır CLI kurulumu (En Hızlı)"}
-                </span>
-                <CopyButton
-                  text={
-                    activeKey
-                      ? `npx relay connect ${agent.id} --key ${activeKey}`
-                      : `npx relay connect ${agent.id}`
-                  }
-                />
+            {/* 1-Click Action Bar */}
+            <div className="card" style={{ marginBottom: 14, padding: "14px 16px" }}>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: 14 }}>
+                    {L ? `Connect ${agent.name}` : `${agent.name} ile Bağlan`}
+                  </h4>
+                  <p className="hint" style={{ margin: "2px 0 0", fontSize: 12 }}>
+                    {L
+                      ? "Choose the fastest method for your workflow:"
+                      : "Çalışma şeklinize göre en uygun yöntemi seçin:"}
+                  </p>
+                </div>
+                <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                  {getAgentDeepLink(agent, activeKey) && (
+                    <a
+                      href={getAgentDeepLink(agent, activeKey)!.url}
+                      className="btn primary"
+                      style={{ textDecoration: "none" }}
+                      title={`${getAgentDeepLink(agent, activeKey)!.appName} uygulamasında doğrudan aç ve onayla`}
+                    >
+                      <IconSparkle size={14} />
+                      <span>
+                        {L
+                          ? `Open in ${getAgentDeepLink(agent, activeKey)!.appName}`
+                          : getAgentDeepLink(agent, activeKey)!.label}
+                      </span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => downloadAgentConfigFile(agent, activeKey)}
+                    title={L ? "Download configuration file" : "Konfigürasyon dosyasını indir"}
+                  >
+                    <IconDownload size={14} />
+                    <span>{agent.mcpFormat === "toml" ? "config.toml İndir" : "mcp.json İndir"}</span>
+                  </button>
+                </div>
               </div>
-              <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>
-                {activeKey
-                  ? `npx relay connect ${agent.id} --key ${activeKey}`
-                  : `npx relay connect ${agent.id}`}
-              </code>
-              <p className="hint" style={{ marginTop: 6, fontSize: 11.5 }}>
-                {L
-                  ? "Or via environment variable: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"
-                  : "Veya ortam değişkeniyle: npx relay connect " + agent.id + " --key-env RELAY_API_KEY"}
-              </p>
+
+              {/* Method 1: One-Line CLI */}
+              <div style={{ background: "var(--bg-card-2)", padding: "10px 12px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" }}>
+                <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 650, color: "var(--ink)" }}>
+                    {L ? "⚡ One-line CLI install (Fastest)" : "⚡ Terminalden Tek Satır Kurulum (Önerilen)"}
+                  </span>
+                  <CopyButton
+                    text={
+                      activeKey
+                        ? `npx relay connect ${agent.id} --key ${activeKey}`
+                        : `npx relay connect ${agent.id}`
+                    }
+                  />
+                </div>
+                <code style={{ fontSize: 12.5, wordBreak: "break-all" }}>
+                  {activeKey
+                    ? `npx relay connect ${agent.id} --key ${activeKey}`
+                    : `npx relay connect ${agent.id}`}
+                </code>
+                <p className="hint" style={{ marginTop: 6, fontSize: 11.5 }}>
+                  {L
+                    ? "Safe merge with backup + automatically writes global /relay skill."
+                    : "Mevcut ayarlarınızı bozmadan (.bak yedekli) birleştirir ve global /relay yeteneğini yükler."}
+                </p>
+              </div>
             </div>
 
-            <div className="term">
-              <div className="term-bar">
-                <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
-                <span className="t">
-                  {L
-                    ? `Option 2: Chat setup prompt (${agent.name})`
-                    : `2. Seçenek: Sohbet kurulum promptu (${agent.name})`}
-                </span>
-                <CopyButton text={prompt} />
+            {/* Method 2: Manual Config / In-Chat Prompt */}
+            <details className="card" style={{ padding: "10px 14px" }}>
+              <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
+                {L ? "Alternative: Manual JSON / Chat setup prompt" : "Alternatif: Manuel JSON veya Sohbet Kurulum Promptu"}
+              </summary>
+              <div className="term" style={{ marginTop: 12 }}>
+                <div className="term-bar">
+                  <span className="term-dot" /><span className="term-dot" /><span className="term-dot" />
+                  <span className="t">
+                    {L
+                      ? `Chat setup prompt (${agent.name})`
+                      : `Sohbet kurulum promptu (${agent.name})`}
+                  </span>
+                  <CopyButton text={prompt} />
+                </div>
+                <pre>{prompt}</pre>
               </div>
-              <pre>{prompt}</pre>
-            </div>
+            </details>
           </div>
         </>
       )}

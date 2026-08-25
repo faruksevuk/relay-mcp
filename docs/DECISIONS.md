@@ -302,6 +302,18 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 2. **İnteraktif Diff & Kod Görüntüleyici (`FormattedContent.tsx`):** Planlarda ve sonuçlarda yer alan `diff` blokları renkli GitHub tarzı satırlarla (`+` yeşil, `-` kırmızı, `@@` mavi), diğer kod blokları ise dil etiketi ve kopyalama butonuyla formatlanarak sunulur.
 3. **`.relay/kb` Sağlık ve Doluluk Görünürlüğü:** Proje listesinde `.relay/kb` doluluk durumu rozet olarak gösterilir; `KbModal` içinde doluluk yüzdesi (`5/7 hazır`), eksik anahtar uyarıları ve "Düzenle / Önizle" çift modlu görünüm desteği sağlandı; `report_result` adımında ajanın self-healing KB kontratı pekiştirildi.
 
+---
+
+## D-032 — Web Arayüzünden Tek Tıkla IDE Bağlantısı (Deep Links) ve Konfigürasyon İndirme (2026-08-25)
+
+**Bağlam:** Ajan sohbeti içinden dosya düzenletmek (in-chat setup) modellerin kendi konfigürasyonlarını düzenlerken gecikmesine ve hataya düşmesine neden oluyordu. Kullanıcının hiçbir komut yazmadan tek tıkla editörüne Relay MCP'sini ekleyebilmesi gerekiyordu.
+
+**Karar:**
+1. **IDE Deep Links Entegrasyonu (`getAgentDeepLink`):** Cursor ve Windsurf için standart derin bağlantı protokolleri (`cursor://anysphere.cursor-deeplink/mcp/install?name=relay&config=...` ve `windsurf://...`) üretildi. Web arayüzünde (Settings, Guide, Landing) tek tıkla doğrudan ilgili masaüstü uygulamasını tetikleyen butonlar sunuldu.
+2. **Doğrudan Konfigürasyon İndirme (`downloadAgentConfigFile`):** Seçilen ajanın formatına göre (`mcp.json` veya `config.toml`) API anahtarı ve endpoint'i içeren hazır dosya tarayıcıdan tek tıkla indirilebilir hale getirildi.
+3. **Hiyerarşik Kurulum Akışı:** Kurulum arayüzü 3 net kademeye ayrıldı: (1) Tek Tıkla IDE'ye Ekle / Dosya İndir, (2) Terminalden Tek Satır CLI (`npx relay connect`), (3) Manuel JSON / Sohbet Promptu (katlanabilir).
+
+
 
 
 

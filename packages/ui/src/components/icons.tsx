@@ -113,3 +113,6 @@ export const IconBook = (p: P) => (
 export const IconHome = (p: P) => (
   <I {...p}><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z" /><path d="M9 21v-8h6v8" /></I>
 );
+export const IconDownload = (p: P) => (
+  <I {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></I>
+);
