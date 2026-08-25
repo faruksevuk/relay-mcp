@@ -313,6 +313,23 @@ Orkestrasyon protokolü `/myupdates` komut dosyasıdır (`commands/myupdates.md`
 2. **Doğrudan Konfigürasyon İndirme (`downloadAgentConfigFile`):** Seçilen ajanın formatına göre (`mcp.json` veya `config.toml`) API anahtarı ve endpoint'i içeren hazır dosya tarayıcıdan tek tıkla indirilebilir hale getirildi.
 3. **Hiyerarşik Kurulum Akışı:** Kurulum arayüzü 3 net kademeye ayrıldı: (1) Tek Tıkla IDE'ye Ekle / Dosya İndir, (2) Terminalden Tek Satır CLI (`npx relay connect`), (3) Manuel JSON / Sohbet Promptu (katlanabilir).
 
+---
+
+## D-033 — Atomik Onboarding (`prepare_project`), Hibrit KB Hafıza Depolama ve Çoklu Slash Komut Keşfi (2026-08-25)
+
+**Bağlam:**
+1. `/relay-prepare` çalışırken ajanın `add_project` ve 7 ayrı `kb_put` çağrısı yapması, IDE içinde kullanıcıya 8 kez ayrı onay penceresi çıkartarak sürtünmeye yol açıyordu.
+2. `kb_put` ve `kbList` yalnızca sunucunun yerel dosya sistemine (`fs.existsSync`) baktığı için uzak sunucu / web arayüzünde repo diskte bulunmadığında hafıza "%0 hazır" veya boş görünüyordu.
+3. Portal sayfasında açılışta `loading` durumu olmadığından API yanıtı gelene kadar birkaç saniye kırmızı "Portal bulunamadı" hatası yanıp sönüyordu.
+4. Antigravity ve IDE'lerde yalnızca `~/.gemini/config/skills/relay` dizini yazıldığından `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model` slash komutları autocomplete menüsünde görünmüyordu.
+
+**Karar:**
+1. **Atomik Batch Onboarding (`prepare_project`):** `prepare_project({ name, repoPath, docs })` MCP aracı eklendi. Ajan projenin keşfini tamamladıktan sonra tek bir araç çağrısıyla projeyi kaydeder ve 7 KB belgesini tek onayda sisteme yazar (8 izin yerine 1 izin).
+2. **Hibrit KB Hafıza Depolama (DB + FS Fallback):** `kbWrite`, `kbList`, `kbRead` işlevleri hem DB'ye (JSON store `project.kb` / PostgreSQL) yazar hem de yerel dosya sistemi varsa diskteki `.relay/kb/*.md` dosyalarına yazar. Web arayüzü ve uzak sunucularda repo diskte olmasa bile hafıza eksiksiz ve anında okunur.
+3. **Portal Yükleme Durumu İyileştirmesi:** `PortalPage.tsx` bileşenine `loading` durumu eklendi; meta verisi yüklenirken şık bir yükleniyor durumu gösterilir, yalnızca kesin 404 durumunda hata mesajı verilir.
+4. **Çoklu Global Skill/Komut Kaydı (`installAgentCommands`):** `relay connect` komutu tüm 5 ana komutu (`/relay`, `/relay-prepare`, `/relay-status`, `/relay-schedule`, `/relay-model`) ilgili IDE'lerin global skill/command dizinlerine ayrı ayrı kaydeder; IDE'lerde `/` yazıldığında tüm komutlar otomatik tamamlamada listelenir.
+
+
 
 
 

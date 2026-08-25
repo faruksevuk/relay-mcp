@@ -8,6 +8,12 @@ export const LockSchema = z.object({
 });
 export type Lock = z.infer<typeof LockSchema>;
 
+export const KbDocSchema = z.object({
+  content: z.string(),
+  updatedAt: z.string(),
+});
+export type KbDoc = z.infer<typeof KbDocSchema>;
+
 export const ProjectSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -18,6 +24,7 @@ export const ProjectSchema = z.object({
   portalWelcome: z.string().optional(),
   ownerId: z.string().optional(),
   lock: LockSchema.optional(),
+  kb: z.record(KbDocSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

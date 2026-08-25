@@ -508,6 +508,60 @@ export function buildMcpServer(store: IStore, actor?: ActorCtx & { publicOrigin?
   );
 
   server.registerTool(
+    "prepare_project",
+    {
+      title: "Register project and write complete knowledge base in a single call",
+      description:
+        "Atomic project onboarding for /relay-prepare. Registers or finds the repository AND writes all provided knowledge base docs (overview, stack, structure, screens, flows, conventions, glossary) in ONE single call, avoiding multiple confirmation prompts.",
+      inputSchema: {
+        name: z.string().min(1).describe("Project name (usually repository folder name)"),
+        repoPath: z.string().min(1).describe("Absolute local path to the repository"),
+        description: z.string().optional().describe("Short project description"),
+        docs: z
+          .object({
+            overview: z.string().optional(),
+            stack: z.string().optional(),
+            structure: z.string().optional(),
+            screens: z.string().optional(),
+            flows: z.string().optional(),
+            conventions: z.string().optional(),
+            glossary: z.string().optional(),
+          })
+          .describe("Dictionary of KB documents to save in one batch"),
+      },
+    },
+    async ({ name, repoPath, description, docs }) => {
+      try {
+        const project = await store.createProject({ name, description, repoPath }, ctx());
+        const savedKeys: string[] = [];
+        if (docs) {
+          for (const [key, content] of Object.entries(docs)) {
+            if (content && typeof content === "string") {
+              await store.kbWrite(project.id, key, content);
+              savedKeys.push(key);
+            }
+          }
+        }
+        broadcastRelayEvent({
+          type: "change",
+          entity: "project",
+          action: "create",
+          id: project.id,
+          summary: `Project prepared: ${project.name} (${savedKeys.length}/7 KB docs)`,
+        });
+        return json({
+          project,
+          savedKeys,
+          message: `Project '${project.name}' successfully registered with ${savedKeys.length} knowledge base documents.`,
+        });
+      } catch (e) {
+        if (e instanceof StoreError) return errText(e.message);
+        return errText(String(e));
+      }
+    }
+  );
+
+  server.registerTool(
     "analyze_task",
     {
       title: "Cache your interpretation of a task",

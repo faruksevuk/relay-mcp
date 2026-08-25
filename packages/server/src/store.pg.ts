@@ -817,16 +817,27 @@ export class PgStore implements IStore {
 
   async kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>> {
     const project = await this.requireProject(projectId);
-    if (!project.repoPath) throw new StoreError("repoPath tanimsiz; KB kullanilamaz");
     const keys = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     return keys.map((key) => {
-      const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
-      if (fs.existsSync(file)) {
+      if (project.repoPath) {
+        try {
+          const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+          if (fs.existsSync(file)) {
+            return {
+              key,
+              exists: true,
+              updatedAt: fs.statSync(file).mtime.toISOString(),
+              content: fs.readFileSync(file, "utf8").slice(0, 50000),
+            };
+          }
+        } catch {}
+      }
+      if (project.kb?.[key]) {
         return {
           key,
           exists: true,
-          updatedAt: fs.statSync(file).mtime.toISOString(),
-          content: fs.readFileSync(file, "utf8").slice(0, 50000),
+          updatedAt: project.kb[key].updatedAt,
+          content: project.kb[key].content,
         };
       }
       return { key, exists: false };
@@ -835,22 +846,35 @@ export class PgStore implements IStore {
 
   async kbRead(projectId: string, key: string): Promise<string | null> {
     const project = await this.getProject(projectId);
-    if (!project?.repoPath) return null;
-    const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
-    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+    if (project?.repoPath) {
+      try {
+        const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+        if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
+      } catch {}
+    }
+    return project?.kb?.[key]?.content ?? null;
   }
 
   async kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }> {
-    const project = await this.getProject(projectId);
-    if (!project?.repoPath) throw new StoreError("repoPath tanimsiz");
+    const project = await this.requireProject(projectId);
     const allowed = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     if (!allowed.includes(key)) throw new StoreError(`Gecersiz KB anahtari: ${key}`);
-    const dir = path.join(project.repoPath, ".relay", "kb");
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${key}.md`);
-    const stamped = `<!-- updatedAt: ${nowIso()} -->\n${content}`;
-    fs.writeFileSync(file, stamped, "utf8");
-    return { key, path: file, bytes: Buffer.byteLength(stamped, "utf8") };
+
+    const now = nowIso();
+    const stamped = `<!-- updatedAt: ${now} -->\n${content}`;
+    let writtenPath = `kb/${key}.md`;
+
+    if (project.repoPath) {
+      try {
+        const dir = path.join(project.repoPath, ".relay", "kb");
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${key}.md`);
+        fs.writeFileSync(file, stamped, "utf8");
+        writtenPath = file;
+      } catch {}
+    }
+
+    return { key, path: writtenPath, bytes: Buffer.byteLength(stamped, "utf8") };
   }
 
   // ==== Cihaz-akisi login handshake ====

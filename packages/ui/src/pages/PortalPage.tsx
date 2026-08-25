@@ -17,6 +17,7 @@ export function PortalPage({ slug }: { slug: string }) {
   const [files, setFiles] = useState<File[]>([]);
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectDesc, setProjectDesc] = useState("");
@@ -24,14 +25,20 @@ export function PortalPage({ slug }: { slug: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setLoading(true);
     fetch(`/api/portal/${slug}/meta`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("bulunamadı"))))
       .then((m) => {
         setProjectName(m.name);
         setProjectDesc(m.description ?? "");
         if (m.portalWelcome) setWelcome(m.portalWelcome);
+        setError(null);
       })
-      .catch(() => setProjectName(null));
+      .catch(() => {
+        setProjectName(null);
+        setError("Portal bulunamadı veya kapatılmış.");
+      })
+      .finally(() => setLoading(false));
   }, [slug]);
 
   const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -87,13 +94,17 @@ export function PortalPage({ slug }: { slug: string }) {
           Relay · Geri Bildirim Portalı
         </div>
 
-        {projectName ? (
+        {loading ? (
+          <div className="portal-project" style={{ opacity: 0.6 }}>
+            <strong>Yükleniyor…</strong>
+          </div>
+        ) : projectName ? (
           <div className="portal-project">
             <strong>{projectName}</strong>
             {projectDesc && <p className="muted small" style={{ marginTop: 3 }}>{projectDesc}</p>}
           </div>
         ) : (
-          <div className="banner error"><IconX size={15} /><span>Portal bulunamadı.</span></div>
+          <div className="banner error"><IconX size={15} /><span>{error || "Portal bulunamadı."}</span></div>
         )}
 
         {welcome && <div className="portal-welcome">{welcome}</div>}

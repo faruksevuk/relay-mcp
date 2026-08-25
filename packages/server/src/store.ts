@@ -755,20 +755,35 @@ export class Store implements IStore {
   // ================= Proje Bilgi Tabani (.relay/kb) =================
 
   async kbList(projectId: string): Promise<Array<{ key: string; exists: boolean; updatedAt?: string; content?: string }>> {
+    this.ensureFresh();
     const project = this.requireProject(projectId);
-    if (!project.repoPath) throw new StoreError("Projenin repo yolu tanimli degil; KB kullanilamaz");
-    const dir = path.join(project.repoPath, ".relay", "kb");
+    const keys = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     const out: { key: string; exists: boolean; updatedAt?: string; content?: string }[] = [];
-    for (const key of ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"]) {
-      const file = path.join(dir, `${key}.md`);
-      if (fs.existsSync(file)) {
-        const st = fs.statSync(file);
-        out.push({
-          key,
-          exists: true,
-          updatedAt: st.mtime.toISOString(),
-          content: fs.readFileSync(file, "utf8").slice(0, 50000),
-        });
+
+    for (const key of keys) {
+      let content: string | undefined;
+      let updatedAt: string | undefined;
+
+      // 1. Dosya sistemi kontrolu (eger repoPath varsa ve yerelde dosya mevcutsa)
+      if (project.repoPath) {
+        try {
+          const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+          if (fs.existsSync(file)) {
+            const st = fs.statSync(file);
+            content = fs.readFileSync(file, "utf8").slice(0, 50000);
+            updatedAt = st.mtime.toISOString();
+          }
+        } catch {}
+      }
+
+      // 2. DB / bellek kontrolu (dosyada yoksa veya sunucu baska ortamdaysa)
+      if (!content && project.kb?.[key]) {
+        content = project.kb[key].content;
+        updatedAt = project.kb[key].updatedAt;
+      }
+
+      if (content) {
+        out.push({ key, exists: true, updatedAt, content });
       } else {
         out.push({ key, exists: false });
       }
@@ -777,23 +792,47 @@ export class Store implements IStore {
   }
 
   async kbRead(projectId: string, key: string): Promise<string | null> {
+    this.ensureFresh();
     const project = this.requireProject(projectId);
-    if (!project.repoPath) return null;
-    const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
-    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+    // 1. Dosya sistemi
+    if (project.repoPath) {
+      try {
+        const file = path.join(project.repoPath, ".relay", "kb", `${key}.md`);
+        if (fs.existsSync(file)) return fs.readFileSync(file, "utf8");
+      } catch {}
+    }
+    // 2. DB
+    return project.kb?.[key]?.content ?? null;
   }
 
   async kbWrite(projectId: string, key: string, content: string): Promise<{ key: string; path: string; bytes: number }> {
+    this.ensureFresh();
     const project = this.requireProject(projectId);
-    if (!project.repoPath) throw new StoreError("repoPath tanimsiz; KB yazilamaz");
     const allowed = ["overview", "stack", "structure", "screens", "flows", "conventions", "glossary"];
     if (!allowed.includes(key)) throw new StoreError(`Gecersiz KB anahtari: ${key}`);
-    const dir = path.join(project.repoPath, ".relay", "kb");
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${key}.md`);
-    const stamped = `<!-- updatedAt: ${nowIso()} -->\n${content}`;
-    fs.writeFileSync(file, stamped, "utf8");
-    return { key, path: file, bytes: Buffer.byteLength(stamped, "utf8") };
+
+    const now = nowIso();
+    const stamped = `<!-- updatedAt: ${now} -->\n${content}`;
+    let writtenPath = `kb/${key}.md`;
+
+    // 1. DB'ye kaydet (hybrid ayna)
+    project.kb = project.kb || {};
+    project.kb[key] = { content: stamped, updatedAt: now };
+    project.updatedAt = now;
+    this.save();
+
+    // 2. Diske yaz (yerel dosya sistemi mevcutsa)
+    if (project.repoPath) {
+      try {
+        const dir = path.join(project.repoPath, ".relay", "kb");
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${key}.md`);
+        fs.writeFileSync(file, stamped, "utf8");
+        writtenPath = file;
+      } catch {}
+    }
+
+    return { key, path: writtenPath, bytes: Buffer.byteLength(stamped, "utf8") };
   }
 
   // ================= Orkestrasyon =================

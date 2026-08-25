@@ -44,22 +44,23 @@ Determine which Relay command the user wants to execute:
 
 Arguments: `this` (current folder), `<path>` (target folder), or empty (all projects with missing KB).
 
-1. **Project Registration:**
-   - Get the absolute path of the target repository.
-   - Call `add_project({ name: "<folder-name>", repoPath: "<abs-path>" })`. (The server recognizes the same repo path across CLIs and path styles and returns the EXISTING project with `existing:true`; reuse that ID).
-2. **Repo Exploration (Ground Truth):**
+1. **Repo Exploration (Ground Truth):**
+   - Get the absolute path of the target repository (or cwd if `this`).
    - Read `package.json` (or language equivalent), `README.md`, config files.
    - Map directory structure (depth 2-3, skip node_modules/dist/.git).
    - Locate main screens, routes, and core business models.
-3. **Populate `.relay/kb` via `kb_put` for all 7 standard keys (concise, dense, factual):**
-   - `overview`: Purpose, architecture summary, main stack.
-   - `stack`: Language, frameworks, DB, build & test commands.
-   - `structure`: Folder map + entry points + one-line description per key module.
-   - `screens`: UI screens & routes table (or "No UI / Backend service" note).
-   - `flows`: Critical user/system flows (auth, CRUD, sync, etc.).
-   - `conventions`: Code styles, folder patterns, naming conventions, pitfalls.
-   - `glossary`: Domain terms and business concepts.
-4. **Report:** Display the registered project ID, repo path, and list of written KB documents.
+2. **Atomic Batch Onboarding (1 Single Call via `prepare_project`):**
+   - Synthesize all 7 standard KB documents (concise, dense, factual):
+     - `overview`: Purpose, architecture summary, main stack.
+     - `stack`: Language, frameworks, DB, build & test commands.
+     - `structure`: Folder map + entry points + one-line description per key module.
+     - `screens`: UI screens & routes table (or "No UI / Backend service" note).
+     - `flows`: Critical user/system flows (auth, CRUD, sync, etc.).
+     - `conventions`: Code styles, folder patterns, naming conventions, pitfalls.
+     - `glossary`: Domain terms and business concepts.
+   - Call `prepare_project({ name: "<repo-folder-name>", repoPath: "<abs-path>", docs: { overview, stack, structure, screens, flows, conventions, glossary } })`.
+   *(This atomically registers the project and saves all 7 KB documents in ONE tool call, requiring only 1 confirmation).*
+3. **Report:** Display registered project name, repo path, and list of written KB documents.
 
 ---
 
