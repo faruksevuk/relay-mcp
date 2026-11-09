@@ -22,7 +22,7 @@ const TR = {
   heroSub2: "Proje mimariniz ve kodunuz merkezi sunucularda değil, yalnızca yerel reponuzda (.relay/memory/) güvende kalır. Planı sen onaylarsın, ajan uygular.",
   ctaConnect: "Ajanını bağla",
   ctaBoard: "Panoyu gör",
-  trust: "🔒 Sıfır-Bilgi Gizliliği · Protokol Seviyesinde Onay Kapısı · 18 MCP Aracı · 7+ Ajan Desteği",
+  trust: "Yerel Proje Hafızası · Protokol Seviyesinde Onay Kapısı · 18 MCP Aracı · 7+ Ajan Desteği",
   pipeline: [
     ["01", "Ham Feedback Düş", "Müşteri sözü, ekran görüntüsü veya tek cümle — ham haliyle proje altına."],
     ["02", "AI Yorumlar & Planlar", "Ajan yerel .relay/memory hafızasını ve kodu okur; ham metni doğrulanmış teknik plana çevirir."],
@@ -56,6 +56,7 @@ const TR = {
   setupSub1: "Ajanını seç; promptu sohbete yapıştır. Ajan MCP bağlantısını kendisi kurar,",
   setupSub2: "kuralını yazar ve bağlantıyı doğrular.",
   termSetupLabel: "kurulum promptu (MCP + /relay)",
+  termSetupHint: "# Sağ üstteki kopyala ile promptu al,\n# ajanının sohbetine yapıştır.\n# Ajan bağlantıyı kurar ve onay linkini gösterir.",
   termRunLabel: "ajan oturumunda çalıştır",
   compareTitle: "Eski Jira'dan farkı",
   compareHead: ["", "Geleneksel Jira", "Relay"] as string[],
@@ -63,7 +64,7 @@ const TR = {
     ["Görev açma", "Hantal formlar, zorunlu alanlar", "Ham metin + ekran görüntüsü, sıfır sürtünme"],
     ["Planlama", "Günlerce manuel dokümantasyon", "AI proje hafızasından beslenen doğrulanmış plan"],
     ["Uygulama", "Bilet IDE'de elle açılır", "Onaylı plan ajan tarafından repoda uygulanır"],
-    ["Proje hafızası & Gizlilik", "Merkezi DB'de saklanan bayat wiki'ler", "🔒 Sıfır-bilgi gizliliğiyle yerel repoda yaşayan .relay/memory"],
+    ["Proje hafızası & Gizlilik", "Merkezi DB'de saklanan bayat wiki'ler", "Sunucuda değil, yerel repoda Git ile versiyonlanan .relay/memory"],
   ] as [string, string, string][],
   ctaTitle: "Kontrolü elden bırakmadan hızlan",
   ctaSub: "İlk projeni ekle, ajanını bağla, ilk /relay'i koştur.",
@@ -78,7 +79,7 @@ const EN = {
   heroSub2: "Your codebase architecture and secrets stay 100% private in your local repo (.relay/memory/). You approve, agent ships.",
   ctaConnect: "Connect your agent",
   ctaBoard: "Open board",
-  trust: "🔒 Zero-Knowledge Privacy · Protocol-Level Approval Gate · 18 MCP Tools · 7+ Agent Integrations",
+  trust: "Local Project Memory · Protocol-Level Approval Gate · 18 MCP Tools · 7+ Agent Integrations",
   pipeline: [
     ["01", "Drop Raw Feedback", "User quotes, screenshots, one-liners — land raw under the project."],
     ["02", "AI Interprets & Plans", "Agent reads local .relay/memory and actual code; turns raw text into a verified technical plan."],
@@ -112,6 +113,7 @@ const EN = {
   setupSub1: "Pick an agent and paste the prompt into its chat. It connects MCP itself, installs the",
   setupSub2: "rule, and verifies the connection.",
   termSetupLabel: "setup prompt (MCP + /relay)",
+  termSetupHint: "# Copy the prompt with the button above,\n# paste it into your agent's chat.\n# The agent connects and shows the approval link.",
   termRunLabel: "run in agent session",
   compareTitle: "How it beats legacy Jira",
   compareHead: ["", "Legacy Jira", "Relay"] as string[],
@@ -119,7 +121,7 @@ const EN = {
     ["Opening tasks", "Heavy forms, required fields", "Raw text + screenshot, zero friction"],
     ["Planning", "Days of manual documentation", "Verified plan grounded in local project memory"],
     ["Implementation", "Ticket opened manually in IDE", "Approved plan applied by the agent in-repo"],
-    ["Project Memory & Privacy", "Stale wikis stored in central SaaS DB", "🔒 Zero-knowledge privacy: .relay/memory living in Git"],
+    ["Project Memory & Privacy", "Stale wikis stored in central SaaS DB", ".relay/memory kept in your repo and versioned with Git, not on our servers"],
   ] as [string, string, string][],
   ctaTitle: "Move faster without losing control",
   ctaSub: "Add your first project, connect an agent, run your first /relay.",
@@ -284,7 +286,8 @@ export function Landing() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginTop: 16, width: "100%" }}>
           <div className="term">
             <TermBar label={`${currentAgent.name} — ${C.termSetupLabel}`} text={setupPrompt} />
-            <pre>{setupPrompt}</pre>
+            <pre>{C.termSetupHint}</pre>
+            <a className="btn ghost sm" style={{ margin: "0 14px 12px" }} href="#/guide">{C.ctaGuide}</a>
           </div>
           <div className="term">
             <TermBar label={C.termRunLabel} text="/relay" />

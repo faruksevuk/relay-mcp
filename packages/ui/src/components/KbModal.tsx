@@ -13,7 +13,7 @@ export function KbModal({
 
   return (
     <Modal title={`Proje Hafızası — ${project.name}`} onClose={onClose} wide>
-      {/* Zero-Knowledge Privacy Banner */}
+      {/* Local memory privacy banner */}
       <div
         className="card"
         style={{
@@ -26,7 +26,7 @@ export function KbModal({
         <div className="row" style={{ gap: 8, alignItems: "flex-start" }}>
           <IconSparkle size={15} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
           <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-            <strong>🔒 Sıfır-Bilgi Gizliliği (Zero-Knowledge Memory):</strong>
+            <strong>Yerel proje hafızası:</strong>
             <span style={{ color: "var(--ink-2)", marginLeft: 4 }}>
               Proje mimariniz ve kodunuz sunucularda saklanmaz; yalnızca yerel Git reponuzdaki{" "}
               <code>.relay/memory/</code> klasöründe barınır ve projenizle birlikte versiyonlanır.
